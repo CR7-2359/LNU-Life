@@ -12,14 +12,14 @@
 | --- | --- | --- |
 | 洗澡 | 趣智校园 `v3-api.china-qzxy.cn` | 手机号登录（短信验证码 / 密码）或 Token 登录、登录后自动从官方账单记录获取常用热水器（取不到再扫码或手动输入 12 位设备号添加）、一键开始（自动恢复自己的进行中订单）、计时与自动关停倒计时、结束使用（关阀 + 订单复核）、消费金额查询（厘→元）、关阀后金额待确认时进入「待对账」并可重新查询、账号信息/学号/学校/钱包余额、近 3 个月洗澡账单（合并展示，默认收起、可展开/收起） |
 | 洗衣 | 胖乖生活 `userapi.qiekj.com` | 手机号 + 短信验证码登录或 Token 登录、最近使用的洗衣机、扫码或粘贴二维码内容识别设备、套餐选择、**余额支付**（`payType=2`，仅设备真实开通且余额充足；零元单如桶自洁固定走此结算）、**支付宝支付**（`payType=13`：创建待支付订单 → `prePay` 取 `orderStr` → `alipays://` 拉起支付宝收银台 → 付完切回自动查单确认）、待支付订单查询结果 / 重试支付 / 撤销、支付结果回查、洗衣订单（虚拟列表，默认收起、可展开/收起）与洗涤进度倒计时、账户余额与店铺余额 |
-| 我的 | — | 账号管理抽屉（两个平台账号独立登录、余额信息、查看 / 复制 Token、退出登录）、添加到手机桌面、关于 LNU Life（GitHub、线上地址与免责声明） |
+| 我的 | — | 账号管理抽屉（两个平台账号独立登录、余额信息、查看 / 复制 Token、退出登录）、添加到手机桌面（提供 PWA 与 Android APK 双方式）、Android 端检查更新（支持启动检查与手动检查）、关于 LNU Life（GitHub、线上地址与免责声明） |
 
-**明确不做**：饮水机、微信支付（`payType=32` 返回的微信 App 支付参数只能由胖乖官方 App 调起，已移除微信支付入口）、蓝牙扫描与蓝牙水表直连、MQTT 推送、前台常驻服务、桌面小组件 / 控制中心磁贴、使用码、背景装扮、插件系统、应用内更新、iOS 原生包。
+**明确不做**：饮水机、微信支付（`payType=32` 返回的微信 App 支付参数只能由胖乖官方 App 调起，已移除微信支付入口）、蓝牙扫描与蓝牙水表直连、MQTT 推送、前台常驻服务、桌面小组件 / 控制中心磁贴、使用码、背景装扮、插件系统、iOS 原生包。
 
 ## 技术栈
 
 - [Taro 4.3.3](https://docs.taro.zone/) + React 18 + TypeScript + Webpack 5
-- 一套代码同时构建 **H5 网页 / 可安装 PWA**（支持「添加到手机桌面」、standalone 启动与静态应用外壳离线）与 **微信小程序**（`weapp`）
+- 一套代码同时构建 **H5 网页 / 可安装 PWA**（支持「添加到手机桌面」、standalone 启动、静态应用外壳离线与 `prefers-color-scheme` 原生深色模式）与 **微信小程序**（`weapp`），并配套 **Android WebView 原生外壳**（`android/`，支持深色主题、相机权限、支付宝协议拦截、应用内进度条更新与自动安装）
 - 无自建后端：请求从用户设备直连两个平台接口；登录凭证只保存在本机存储
 - 纯 JS 的 MD5 / SHA-256 实现，H5 与小程序共用
 - H5 浏览器扫码：`getUserMedia` + `jsqr`（微信小程序内使用 `Taro.scanCode`）
@@ -29,15 +29,18 @@
 ## 目录结构
 
 ```
+.github/workflows/ci.yml      # GitHub Actions CI/CD（校验 + 部署 dist/h5 到线上服务器）
+android/                      # Android WebView 原生外壳工程（Gradle）
 config/                       # Taro 构建配置（H5 + weapp）
+scripts/build-android.mjs     # 构建 Android Release APK 并同步到 H5 下载目录
 scripts/serve-h5.mjs          # 本地预览 dist/h5 的静态服务器（非生产）
 scripts/generate-sw.mjs       # H5 构建后生成带版本号的 dist/h5/sw.js
 src/
   app.ts / app.config.ts      # 应用入口、页面与 tabBar 配置
-  styles/                     # 设计令牌、基础规则、复合组件与页面样式
-  index.html                  # H5 模板（含 PWA manifest / 主题色）
+  styles/                     # 设计令牌（含深色模式）、基础规则、复合组件与页面样式
+  index.html                  # H5 模板（含 PWA manifest / 主题色 / color-scheme）
   assets/tabbar/              # tabBar 图标（PNG）
-  static/h5-assets/           # 复制到 dist/h5 的 manifest.json、图标、收银页与 _headers
+  static/h5-assets/           # 复制到 dist/h5 的 manifest.json、图标、收银页、_headers 与 downloads/（APK + 版本清单）
   components/ui.tsx            # 页面外壳、反馈弹窗与复合 UI 组件
   components/AppSheet.tsx      # 手机端统一底部抽屉容器
   components/VirtualList.tsx   # 轻量虚拟列表（支持固定 / 可变行高，H5 + 小程序）
@@ -73,36 +76,27 @@ npm install
 ```bash
 npm run dev:h5        # 开发服务器（不注册 Service Worker）
 npm run build:h5      # 产物输出到 dist/h5，并生成 manifest、_headers 与 sw.js
+npm run build:android # 构建 Android WebView Release APK 并输出到 src/static/h5-assets/downloads/lnu-life.apk
 npm run preview:h5    # 本地预览 dist/h5： http://localhost:8787 （可用 PORT=xxxx 改端口）
-npm run deploy:h5     # 构建并直接发布到 Cloudflare Pages（需先 wrangler login）
 ```
 
-H5 产物是纯静态文件，并带有手机端 PWA 安装能力：
+H5 产物是纯静态文件，并带有手机端 PWA 安装能力与 Android APK 下载入口：
 
-- 「我的」页在手机浏览器中显示「添加到手机桌面」。Android Chrome / Edge 等支持原生安装提示的浏览器会直接弹出确认框；iOS Safari 或未触发提示的浏览器会展示对应步骤。
-- 微信、QQ、支付宝等内置浏览器无法直接安装，会提示先通过右上角菜单在系统浏览器打开，并支持复制当前页面链接。
-- `manifest.json` 配置 `standalone`、相对 `start_url` / `scope`、`lang` 和 192/512 图标；`index.html` 包含 iOS / Android 主屏幕元信息与 favicon。
-- `npm run build:h5` 在 Taro 构建后生成带内容哈希版本号的 `dist/h5/sw.js`，预缓存 HTML、JS、CSS、图标、manifest 和 `alipay-cashier.html`；仅生产 H5 注册 Service Worker，开发模式不注册。
+- 「我的」页在手机浏览器中显示「添加到手机桌面」。Android 手机可自由选择**下载安卓安装包（APK）**或**安装 PWA 到桌面**；iPhone / iPad 则展示 Safari 添加步骤；Android WebView 客户端内会自动隐藏该入口，并展示「检查安卓端更新」。
+- 微信、QQ、支付宝等内置浏览器无法直接安装或下载 APK，会提示先通过右上角菜单在系统浏览器打开，并支持复制当前页面链接。
+- `manifest.json` 配置 `standalone`、相对 `start_url` / `scope`、`lang` 和 192/512 图标；`index.html` 包含 iOS / Android 主屏幕元信息、favicon 与 `color-scheme`。
+- `npm run build:h5` 在 Taro 构建后生成带内容哈希版本号的 `dist/h5/sw.js`，预缓存 HTML、JS、CSS、图标、manifest 和 `alipay-cashier.html`（不缓存 `downloads/` 下的 APK 与版本清单）；仅生产 H5 注册 Service Worker，开发模式不注册。
 - 离线只保证静态应用外壳可打开，登录、洗澡、洗衣、账单和支付接口始终联网，不缓存 API 数据或凭证。导航请求网络优先；新版本 Service Worker 等旧页面关闭后再激活并清理旧缓存，避免正在使用的页面加载旧分包失败。
 
 > 浏览器相机扫码和 PWA 安装都要求 **HTTPS 或 localhost**（`getUserMedia` 限制）；裸 `http://局域网IP` 时点击扫码会提示无法打开相机，此时请使用「手动输入设备号 / 二维码内容」。手动输入在所有环境都可用。
 
-#### Cloudflare Pages HTTPS 部署
+#### 线上部署与自动发布（Nginx + GitHub Actions CD）
 
-项目使用 Cloudflare Pages 默认的 `https://<project>.pages.dev` HTTPS 域名，由 Wrangler 直接上传 `dist/h5`（当前未配置 CI）。维护者线上地址：`https://lnu-life.pages.dev/`。`src/static/h5-assets/_headers` 会随构建复制到 `dist/h5/_headers`，为 `sw.js`、HTML、manifest 设置不缓存策略和正确的 manifest MIME，为带哈希的 JS/CSS 设置长期 immutable 缓存。
+项目线上地址为 <https://lnu-life.ddll.online/>，由独立服务器上的 Nginx + Let's Encrypt（Certbot）提供静态文件托管与 HTTPS 服务，并配置了 GitHub Actions CI/CD（[.github/workflows/ci.yml](.github/workflows/ci.yml)）：
 
-首次部署需要在本机浏览器或终端完成一次 Cloudflare 登录授权：
-
-```bash
-npx wrangler login
-npx wrangler pages project create lnu-life --production-branch main --force
-npm run deploy:h5
-```
-
-- 维护者的生产项目 `lnu-life` 已创建，日常更新执行 `npm run deploy:h5` 即可，无需重复创建。其他贡献者请把 `package.json` 中 `deploy:h5` 的 `--project-name` 改为自己的 Pages 项目名，或使用自己的项目名手动执行部署，不要向维护者项目部署。Wrangler 4.176 首次创建 Pages 项目时需加 `--force` 跳过 Workers 委托，仅创建阶段需要。
-- 部署完成后终端会输出实际 `https://<project>.pages.dev` 地址；Cloudflare 会自动签发证书并将 HTTP 跳转到 HTTPS。
-- 后续更新直接执行 `npm run deploy:h5`；需要回滚时，在 Cloudflare Pages 控制台的 Deployments 里选择上一版本回滚或重新部署。
-- 绑定自定义域名只需在 Cloudflare Pages 项目设置中添加域名；manifest、Service Worker 和收银页均使用相对路径，代码无需修改。
+- **自动发布**：向 `main` 分支合并或推送代码后，GitHub Actions 会自动运行 `npm run typecheck`、`npm test`、`npm run build:h5`，并通过 SSH + `rsync` 将 `dist/h5` 同步至线上服务器后执行冒烟检查。
+- **Android 外壳更新**：H5 网页与样式修改通过热更新自动生效；仅当修改 `android/` 原生代码时，需在本地执行 `npm run build:android` 并同步更新 `android/app/build.gradle` 与 `src/static/h5-assets/downloads/android-version.json` 的版本号。
+- **缓存与 MIME 头**：Nginx 对 `index.html`、`sw.js`、`manifest.json`、`alipay-cashier.html`、`android-version.json` 与 `.apk` 设为 `no-cache`，对带哈希的 `/js/` 和 `/css/` 设置 1 年 `immutable` 缓存（`src/static/h5-assets/_headers` 保留相同规则供静态平台使用）。
 
 > 更完整的实施、验证与待办记录见 [docs/deployment-status.md](docs/deployment-status.md)；贡献与提交前脱敏规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
@@ -110,7 +104,7 @@ npm run deploy:h5
 
 支付宝 App 支付需要把 `orderStr` 交给支付宝内的网页调起收银台（`alipays://platformapi/startapp?appId=20000067&startMultApp=YES&url=<HTTPS 收银页>#orderStr=…&amount=…`）。仓库已内置静态收银页 `src/static/h5-assets/alipay-cashier.html`，构建 H5 时会自动复制到 `dist/h5/alipay-cashier.html`。
 
-部署到 HTTPS 后无需手填域名：H5 会自动把收银页地址解析为当前页面同目录下 `alipay-cashier.html` 的绝对地址（例如 `https://<project>.pages.dev/alipay-cashier.html`）；部署在子路径时也按当前目录解析。如需改用其他地址，可将 `src/services/qiekj/alipay.ts` 的 `ALIPAY_CASHIER_URL` 设为完整 HTTPS 地址后重新构建。
+部署到 HTTPS 后无需手填域名：H5 会自动把收银页地址解析为当前页面同目录下 `alipay-cashier.html` 的绝对地址（例如 `https://lnu-life.ddll.online/alipay-cashier.html`）；部署在子路径时也按当前目录解析。如需改用其他地址，可将 `src/services/qiekj/alipay.ts` 的 `ALIPAY_CASHIER_URL` 设为完整 HTTPS 地址后重新构建。
 
 HTTP、显式传入空地址或微信小程序环境仍降级为旧 scheme（`alipays://platformapi/startapp?appId=20000125&orderSuffix=<orderStr>`），不需要任何部署，但需要真机验证是否仍可用。无论哪种方式，点「支付宝支付」后如果未自动打开支付宝，页面都会停在「订单已创建，请用支付宝支付」指引页，可点「打开支付宝付款」重试或撤销订单。
 ### 微信小程序
@@ -193,7 +187,7 @@ npx tsc --noEmit      # TypeScript 类型检查
 - **H5 没有后台巡检**：切到后台 / 锁屏后浏览器会暂停定时任务，无法在离开页面后自动发现订单结束或自动关阀；页面中已明确提示。
 - **PWA 离线范围**：Service Worker 只缓存静态应用外壳，不缓存接口、登录态或支付结果；断网时无法控制设备、查询账单或完成支付。
 - **安装状态限制**：已安装判断依赖 standalone 运行模式与浏览器安装事件；用户安装后若重新在普通浏览器标签页打开，入口可能再次显示。
-- **pages.dev 可达性**：Cloudflare Pages 默认域名在部分网络环境可能较慢或不稳定，可绑定自定义域名后继续使用同一套产物。
+- **独立域名直连**：已从早期的 `pages.dev` 迁移至自定义域名 <https://lnu-life.ddll.online/>（海外独立服务器 Nginx 直连），减少国产手机浏览器对公共子域名的默认拦截。
 - **微信小程序域名白名单**：第三方接口域名无法在正式小程序后台配置，正式发布不可行（见上文）。
 - **挤号**：趣智校园同一账号仅允许一处登录，在本 App 登录会使官方 App 下线（反之亦然）。
 - **胖乖生活支付方式**：余额支付在 App 内完成（`payType=2`，仅设备真实开通且余额充足；零元单固定走此结算）；付费单走**支付宝支付**（`payType=13`，`prePay` 返回 `alipay.trade.app.pay` 的 `orderStr`，用 `alipays://` 拉起支付宝收银台，付完回来自动确认）。微信支付入口已移除（`payType=32` 返回的是微信 App 支付参数 `Sign=WXPay`，只能由胖乖官方 App 调起）。微信小程序内无法拉起支付宝，会提示到手机浏览器打开；旧 scheme 拉起方式需真机验证。

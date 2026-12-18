@@ -1,33 +1,32 @@
-# LNU Life PWA 与 HTTPS 部署现状
+# LNU Life PWA、Android 外壳与 HTTPS 部署现状
 
 > 状态截至：2026-12-18<br>
-> 线上地址：<https://lnu-life.pages.dev/><br>
+> 线上地址：<https://lnu-life.ddll.online/><br>
 > GitHub 仓库：<https://github.com/CR7-2359/LNU-Life>
 
 ## 1. 当前结论
 
-- H5 端已补齐为可安装 PWA，并完成“我的”页重构：账号管理、添加到手机桌面、关于 LNU Life 三个入口统一收敛为紧凑列表和底部抽屉。
-- 已完成 Cloudflare Pages 生产部署，HTTPS 已生效；部署方式为上传静态构建产物，没有新增后端、数据库或 Cloudflare Functions。
-- 用户登录、洗澡、洗衣、账单和支付仍由手机浏览器直接请求趣智校园 / 胖乖生活原接口；Cloudflare 仅托管静态页面与支付宝收银中转页。
-- 已补充 `.gitignore`、贡献指南和测试数据脱敏；真机安装、真机支付宝支付和自定义域名仍待验收/配置。
+- H5 端已补齐为可安装 PWA，并支持原生 `@media (prefers-color-scheme: dark)` 深色模式；“我的”页收敛为紧凑列表与底部抽屉，桌面安装入口同时提供 **PWA** 与 **Android 安装包（APK）** 两种方式。
+- 已从早期 Cloudflare Pages 迁移至独立服务器（Ubuntu + Nginx + Certbot HTTPS）托管静态产物，并已配置 GitHub Actions CI/CD 自动构建与发布；没有自建业务后端或数据库。
+- 用户登录、洗澡、洗衣、账单和支付仍由手机直连趣智校园 / 胖乖生活原接口；服务器仅托管静态页面、支付宝收银中转页与 Android APK 下载资源。
+- 已补充 Android WebView 原生外壳（`v0.1.2`，支持深色主题、相机权限、支付宝拉起、应用内进度条更新与自动安装）。
 
 ## 2. 线上部署信息
 
 | 项目 | 值 |
 | --- | --- |
-| 托管平台 | Cloudflare Pages（Wrangler 直接上传 `dist/h5`） |
-| 项目名 | `lnu-life` |
-| 生产域名 | <https://lnu-life.pages.dev/> |
+| 托管平台 | 独立 Ubuntu 服务器（Nginx + Let's Encrypt HTTPS，静态目录 `/var/www/lnu-life`） |
+| 生产域名 | <https://lnu-life.ddll.online/> |
 | 生产分支 | `main` |
 | GitHub 仓库 | <https://github.com/CR7-2359/LNU-Life> |
-| 部署命令 | `npm run deploy:h5` |
-| CI | 未配置（本机/维护者手动构建并上传） |
+| CI/CD | GitHub Actions（`.github/workflows/ci.yml`：校验 + `rsync` 自动部署 + 冒烟测试） |
+| Android 外壳 | `npm run build:android` 生成 `src/static/h5-assets/downloads/lnu-life.apk`（`v0.1.2`） |
 
 说明：
 
-- 维护者的生产项目 `lnu-life` 已创建，日常更新执行 `npm run deploy:h5` 即可，不需要重复创建。
-- 创建项目时 Wrangler 4.176 需要加 `--force` 跳过新版 Workers 委托；只有首次创建阶段需要，日常部署不需要 `--force`。
-- 其他贡献者请使用自己的 Cloudflare Pages 项目测试部署，并修改 `package.json` 中 `deploy:h5` 的 `--project-name`，不要向维护者项目部署。
+- 向 `main` 推送或合并 PR 后，GitHub Actions 会自动构建 `dist/h5` 并同步至线上服务器，H5 与样式改动立即热更新生效。
+- `package.json` 中的 `deploy:h5`（Wrangler）保留用于兼容历史 Cloudflare Pages 部署，不再作为主生产发布路径。
+- 其他贡献者如需部署个人测试实例，请使用自己的服务器或托管平台，不要向维护者生产环境部署。
 
 ## 3. 已实现内容
 

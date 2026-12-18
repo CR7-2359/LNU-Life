@@ -19,6 +19,7 @@ npm run build:h5      # 构建 H5 + manifest + _headers + sw.js，输出到 dist
 npm run preview:h5    # 本地预览 dist/h5：http://localhost:8787
 npm run dev:weapp     # 微信小程序开发构建监听
 npm run build:weapp   # 构建微信小程序，输出到 dist/weapp
+npm run build:android # 构建 Android WebView APK，输出到 src/static/h5-assets/downloads/lnu-life.apk
 npm run typecheck     # TypeScript 类型检查
 npm test              # Vitest 单元测试
 ```
@@ -45,18 +46,14 @@ npm test              # Vitest 单元测试
 
 ## 部署说明
 
-维护者的线上地址是 <https://lnu-life.pages.dev/>，对应 Cloudflare Pages 项目 `lnu-life`。贡献者请使用**自己的** Cloudflare 账号和 Pages 项目进行测试部署，不要直接向维护者项目部署。
+维护者的线上地址是 <https://lnu-life.ddll.online/>，托管在独立 Nginx HTTPS 服务器，并已配置 GitHub Actions CI/CD（`.github/workflows/ci.yml`）：
 
-首次创建自己的 Pages 项目：
+- 向 `main` 或 `dev` 分支推送或发起 PR 时，会自动运行 `npm run typecheck`、`npm test` 与 `npm run build:h5`。
+- 合并或推送到 `main` 分支后，流水线会自动将 `dist/h5` 同步部署到线上服务器并执行冒烟校验。
+- 若改动了 `android/` 原生外壳代码，需在本地运行 `npm run build:android`，并同步更新 `android/app/build.gradle` 与 `src/static/h5-assets/downloads/android-version.json` 的版本号。
+- 贡献者如需自行预览或测试部署，请使用自己的静态托管服务器或域名，不要向维护者生产环境部署。
 
-```powershell
-npx wrangler login
-npx wrangler pages project create <你的项目名> --production-branch main --force
-npm run build:h5
-npx wrangler pages deploy dist/h5 --project-name <你的项目名> --branch main
-```
-
-详见 [README.md](README.md) 的 Cloudflare Pages 部署章节。仓库目前未配置 CI，构建与部署由提交者或维护者手动执行。
+详见 [README.md](README.md) 的线上部署章节。
 
 ## Pull Request 建议
 

@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -37,8 +38,11 @@ public class MainActivity extends Activity {
     private static final String UA_MARKER = "LnuLifeAndroid/0.1.0";
     private static final int REQ_CAMERA = 1001;
 
+    private FrameLayout rootLayout;
     private WebView webView;
     private LinearLayout errorOverlay;
+    private TextView errorTitle;
+    private TextView errorDesc;
     private PermissionRequest pendingPermissionRequest;
     private boolean mainFrameFailed = false;
 
@@ -47,9 +51,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        FrameLayout root = new FrameLayout(this);
-        root.setFitsSystemWindows(true);
-        root.setBackgroundColor(Color.parseColor("#F4F6FB"));
+        rootLayout = new FrameLayout(this);
+        rootLayout.setFitsSystemWindows(true);
 
         webView = new WebView(this);
         webView.setLayoutParams(new FrameLayout.LayoutParams(
@@ -57,14 +60,14 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT
         ));
         configureWebView(webView);
-        root.addView(webView);
+        rootLayout.addView(webView);
 
         errorOverlay = buildErrorOverlay();
         errorOverlay.setVisibility(View.GONE);
-        root.addView(errorOverlay);
+        rootLayout.addView(errorOverlay);
 
-        setContentView(root);
-        configureSystemBars();
+        setContentView(rootLayout);
+        applyThemeAppearance();
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
@@ -73,21 +76,49 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void configureSystemBars() {
+    private boolean isNightMode() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void applyThemeAppearance() {
+        boolean night = isNightMode();
+        int bgColor = Color.parseColor(night ? "#111113" : "#F4F6FB");
+        int navColor = Color.parseColor(night ? "#1C1C1E" : "#FFFFFF");
+
+        if (rootLayout != null) {
+            rootLayout.setBackgroundColor(bgColor);
+        }
+        if (errorOverlay != null) {
+            errorOverlay.setBackgroundColor(bgColor);
+        }
+        if (errorTitle != null) {
+            errorTitle.setTextColor(Color.parseColor(night ? "#F3F4F6" : "#111827"));
+        }
+        if (errorDesc != null) {
+            errorDesc.setTextColor(Color.parseColor(night ? "#9CA3AF" : "#6B7280"));
+        }
+
+        getWindow().setStatusBarColor(bgColor);
+        getWindow().setNavigationBarColor(navColor);
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
+                int lightFlag = night ? 0 : WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
                 controller.setSystemBarsAppearance(
-                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                    lightFlag,
                     WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                 );
             }
         } else {
             @SuppressWarnings("deprecation")
             int flags = getWindow().getDecorView().getSystemUiVisibility();
-            getWindow().getDecorView().setSystemUiVisibility(
-                flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            );
+            @SuppressWarnings("deprecation")
+            int nextFlags = night
+                ? (flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+                : (flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            getWindow().getDecorView().setSystemUiVisibility(nextFlags);
         }
     }
 
@@ -103,6 +134,13 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         settings.setUserAgentString(settings.getUserAgentString() + " " + UA_MARKER);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            settings.setAlgorithmicDarkeningAllowed(true);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            @SuppressWarnings("deprecation")
+            int forceDark = WebSettings.FORCE_DARK_AUTO;
+            settings.setForceDark(forceDark);
+        }
 
         view.setWebViewClient(new WebViewClient() {
             @Override
@@ -210,26 +248,26 @@ public class MainActivity extends Activity {
         int pad = dp(32);
         layout.setPadding(pad, pad, pad, pad);
 
-        TextView title = new TextView(this);
-        title.setText("页面加载失败");
-        title.setTextColor(Color.parseColor("#111827"));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setGravity(Gravity.CENTER);
-        layout.addView(title);
+        errorTitle = new TextView(this);
+        errorTitle.setText("页面加载失败");
+        errorTitle.setTextColor(Color.parseColor("#111827"));
+        errorTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        errorTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        errorTitle.setGravity(Gravity.CENTER);
+        layout.addView(errorTitle);
 
-        TextView desc = new TextView(this);
-        desc.setText("请检查校园网或移动网络连接后重试");
-        desc.setTextColor(Color.parseColor("#6B7280"));
-        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        desc.setGravity(Gravity.CENTER);
+        errorDesc = new TextView(this);
+        errorDesc.setText("请检查校园网或移动网络连接后重试");
+        errorDesc.setTextColor(Color.parseColor("#6B7280"));
+        errorDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        errorDesc.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         );
         descLp.topMargin = dp(8);
         descLp.bottomMargin = dp(20);
-        layout.addView(desc, descLp);
+        layout.addView(errorDesc, descLp);
 
         Button retryBtn = new Button(this);
         retryBtn.setText("重新加载");
@@ -271,6 +309,12 @@ public class MainActivity extends Activity {
             }
             pendingPermissionRequest = null;
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyThemeAppearance();
     }
 
     @Override

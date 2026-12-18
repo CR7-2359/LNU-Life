@@ -14,7 +14,7 @@ import {
   qiekjLogout
 } from '../../store/qiekjStore'
 import { encodeQzxyToken } from '../../services/qzxy/token'
-import { pwaFlow, pwaStore } from '../../services/h5/pwa'
+import { isAndroidWebViewShell, pwaFlow, pwaStore } from '../../services/h5/pwa'
 import { APP_VERSION } from '../../constants/appInfo'
 import {
   PageHeading,
@@ -92,7 +92,12 @@ export default function MinePage() {
   }
 
   const isH5 = process.env.TARO_ENV === 'h5'
+  const inAndroidShell = isH5 && typeof navigator !== 'undefined' && isAndroidWebViewShell(navigator.userAgent || '')
   const showPwaEntry = isH5 && pwa.mobile && pwa.mode !== 'installed'
+  const androidBridge = inAndroidShell && typeof window !== 'undefined'
+    ? (window as unknown as { LnuLifeAndroid?: { checkUpdate?: () => void; getVersionName?: () => string } }).LnuLifeAndroid
+    : undefined
+  const androidVersionName = androidBridge?.getVersionName?.() || ''
   const loggedAccounts = (qz.session ? 1 : 0) + (qk.token ? 1 : 0)
   const accountSummary = loggedAccounts === 0 ? '未登录' : `${loggedAccounts}/2 已登录`
 
@@ -149,6 +154,14 @@ export default function MinePage() {
     void Taro.showToast({ title: '开始下载安卓安装包', icon: 'none' })
   }
 
+  function onCheckAndroidUpdate() {
+    if (androidBridge?.checkUpdate) {
+      androidBridge.checkUpdate()
+      return
+    }
+    onDownloadApk()
+  }
+
   async function onCopyPageLink() {
     if (typeof window === 'undefined') return
     try {
@@ -193,6 +206,22 @@ export default function MinePage() {
               <Text className="mine-row__title">添加到手机桌面</Text>
               <View className="mine-row__side">
                 <Text className="mine-row__meta">{pwa.platform === 'ios' ? 'PWA' : 'PWA / APK'}</Text>
+                <ArrowRight size={18} className="mine-row__arrow" />
+              </View>
+            </View>
+          ) : null}
+
+          {inAndroidShell ? (
+            <View
+              className="mine-row"
+              hoverClass="mine-row--active"
+              aria-label="检查安卓端更新"
+              aria-role="button"
+              onClick={onCheckAndroidUpdate}
+            >
+              <Text className="mine-row__title">检查安卓端更新</Text>
+              <View className="mine-row__side">
+                {androidVersionName ? <Text className="mine-row__meta">v{androidVersionName}</Text> : null}
                 <ArrowRight size={18} className="mine-row__arrow" />
               </View>
             </View>

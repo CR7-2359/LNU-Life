@@ -3,8 +3,10 @@ package cn.lnulife.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -17,6 +19,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -30,12 +33,20 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
 import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private static final String HOME_URL = "https://lnu-life.ddll.online/";
     private static final String ALLOWED_HOST = "lnu-life.ddll.online";
-    private static final String UA_MARKER = "LnuLifeAndroid/0.1.0";
+    private static final String VERSION_CHECK_URL = "https://lnu-life.ddll.online/downloads/android-version.json";
+    private static final String DEFAULT_APK_URL = "https://lnu-life.ddll.online/downloads/lnu-life.apk";
     private static final int REQ_CAMERA = 1001;
 
     private FrameLayout rootLayout;
@@ -45,6 +56,7 @@ public class MainActivity extends Activity {
     private TextView errorDesc;
     private PermissionRequest pendingPermissionRequest;
     private boolean mainFrameFailed = false;
+    private volatile boolean checkingUpdate = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -73,6 +85,7 @@ public class MainActivity extends Activity {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(HOME_URL);
+            checkForUpdates(false);
         }
     }
 
@@ -133,7 +146,8 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " " + UA_MARKER);
+        settings.setUserAgentString(settings.getUserAgentString() + " LnuLifeAndroid/" + getCurrentVersionName());
+        view.addJavascriptInterface(new AndroidBridge(), "LnuLifeAndroid");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             settings.setAlgorithmicDarkeningAllowed(true);
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -308,6 +322,112 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "未授予相机权限，可改用手动输入", Toast.LENGTH_SHORT).show();
             }
             pendingPermissionRequest = null;
+        }
+    }
+
+    private int getCurrentVersionCode() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return (int) info.getLongVersionCode();
+            }
+            @SuppressWarnings("deprecation")
+            int code = info.versionCode;
+            return code;
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    private String getCurrentVersionName() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return info.versionName != null ? info.versionName : "0.1.0";
+        } catch (Exception e) {
+            return "0.1.0";
+        }
+    }
+
+    private void checkForUpdates(final boolean manual) {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(VERSION_CHECK_URL + "?t=" + System.currentTimeMillis());
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                conn.setUseCaches(false);
+                if (conn.getResponseCode() != 200) {
+                    throw new RuntimeException("HTTP " + conn.getResponseCode());
+                }
+                BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)
+                );
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line);
+                }
+                reader.close();
+
+                JSONObject json = new JSONObject(sb.toString());
+                final int remoteCode = json.optInt("versionCode", 0);
+                final String remoteName = json.optString("versionName", "");
+                final String apkUrl = json.optString("apkUrl", DEFAULT_APK_URL);
+                final String notes = json.optString("notes", "发现新版本，建议更新以获取最新功能与修复。");
+                final int localCode = getCurrentVersionCode();
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (remoteCode > localCode) {
+                        showUpdateDialog(remoteName, notes, apkUrl);
+                    } else if (manual) {
+                        Toast.makeText(
+                            MainActivity.this,
+                            "当前已是最新版本 (v" + getCurrentVersionName() + ")",
+                            Toast.LENGTH_SHORT
+                        ).show();
+                    }
+                });
+            } catch (Exception e) {
+                if (manual) {
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(MainActivity.this, "检查更新失败，请稍后重试", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
+                checkingUpdate = false;
+            }
+        }).start();
+    }
+
+    private void showUpdateDialog(String versionName, String notes, final String apkUrl) {
+        String title = versionName != null && !versionName.isEmpty()
+            ? "发现新版本 v" + versionName
+            : "发现新版本";
+        new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(notes)
+            .setPositiveButton("立即更新", (dialog, which) -> openExternalUri(Uri.parse(apkUrl), "无法打开下载链接"))
+            .setNegativeButton("暂不更新", null)
+            .show();
+    }
+
+    private class AndroidBridge {
+        @JavascriptInterface
+        public void checkUpdate() {
+            runOnUiThread(() -> checkForUpdates(true));
+        }
+
+        @JavascriptInterface
+        public String getVersionName() {
+            return getCurrentVersionName();
         }
     }
 

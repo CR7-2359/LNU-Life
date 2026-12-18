@@ -34,7 +34,7 @@ for (const required of REQUIRED) {
 }
 
 const files = walk(root)
-  .filter(rel => !EXCLUDED.has(rel) && !rel.startsWith('.') && !rel.endsWith('.map') && !rel.endsWith('.LICENSE.txt') && !rel.endsWith('.apk'))
+  .filter(rel => !EXCLUDED.has(rel) && !rel.startsWith('.') && !rel.startsWith('downloads/') && !rel.endsWith('.map') && !rel.endsWith('.LICENSE.txt') && !rel.endsWith('.apk'))
   .sort()
 
 const hash = createHash('sha256')

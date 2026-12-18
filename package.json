@@ -20,6 +20,7 @@
   "scripts": {
     "build:weapp": "taro build --type weapp",
     "build:h5": "taro build --type h5 && node scripts/generate-sw.mjs",
+    "build:android": "node scripts/build-android.mjs",
     "dev:weapp": "npm run build:weapp -- --watch",
     "dev:h5": "taro build --type h5 --watch",
     "preview:h5": "node scripts/serve-h5.mjs",

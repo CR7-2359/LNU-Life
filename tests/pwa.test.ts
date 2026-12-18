@@ -4,6 +4,7 @@ import {
   detectInAppBrowser,
   detectPwaEnvironment,
   detectPwaPlatform,
+  isAndroidWebViewShell,
   isStandaloneState,
   type InstallPromptLike,
   type PwaInstallState
@@ -81,6 +82,14 @@ describe('PWA 环境识别', () => {
     const inWeChat = detectPwaEnvironment({ userAgent: WECHAT_ANDROID, standalone: false, canPrompt: true })
     expect(inWeChat.mode).toBe('manual')
     expect(inWeChat.inAppBrowser).toBe('微信')
+
+    const inAndroidShell = detectPwaEnvironment({
+      userAgent: `${ANDROID_CHROME} LnuLifeAndroid/0.1.0`,
+      standalone: false,
+      canPrompt: true
+    })
+    expect(isAndroidWebViewShell(`${ANDROID_CHROME} LnuLifeAndroid/0.1.0`)).toBe(true)
+    expect(inAndroidShell.mode).toBe('installed')
   })
 })
 

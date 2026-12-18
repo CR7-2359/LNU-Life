@@ -58,6 +58,10 @@ export function detectInAppBrowser(userAgent: string): PwaInAppBrowser {
   return matched ? matched.name : ''
 }
 
+export function isAndroidWebViewShell(userAgent: string): boolean {
+  return /LnuLifeAndroid\//i.test(userAgent)
+}
+
 export function isStandaloneState(input: { displayModeStandalone?: boolean; navigatorStandalone?: boolean }): boolean {
   return !!(input.displayModeStandalone || input.navigatorStandalone)
 }
@@ -66,7 +70,8 @@ export function detectPwaEnvironment(input: PwaEnvironmentInput): PwaInstallStat
   const platform = detectPwaPlatform(input.userAgent, input.maxTouchPoints ?? 0)
   const inAppBrowser = detectInAppBrowser(input.userAgent)
   const mobile = platform !== 'other' || /Mobi/i.test(input.userAgent)
-  const mode: PwaInstallMode = input.standalone
+  const inShell = isAndroidWebViewShell(input.userAgent)
+  const mode: PwaInstallMode = (input.standalone || inShell)
     ? 'installed'
     : (input.canPrompt && !inAppBrowser ? 'prompt' : 'manual')
   return { mobile, platform, mode, inAppBrowser }

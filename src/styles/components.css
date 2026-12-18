@@ -1001,6 +1001,17 @@
   color: var(--color-text);
 }
 
+.pwa-guide__desc {
+  display: block;
+  font-size: 25px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.pwa-guide__action {
+  margin-top: 18px;
+}
+
 .pwa-guide__step {
   display: flex;
   align-items: flex-start;

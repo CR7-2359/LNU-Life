@@ -111,25 +111,42 @@ export default function MinePage() {
     void Taro.navigateTo({ url: `/pages/login/index?platform=${platform}` })
   }
 
-  async function onAddToDesktop() {
+  function onAddToDesktop() {
+    setPwaGuideOpen(true)
+  }
+
+  async function onInstallPwa() {
     if (pwaPromptingRef.current) return
-    if (pwa.mode !== 'prompt') {
-      setPwaGuideOpen(true)
-      return
-    }
+    if (pwa.mode !== 'prompt') return
     pwaPromptingRef.current = true
     setPwaPrompting(true)
     try {
       const outcome = await pwaFlow.promptInstall()
       if (outcome === 'accepted') {
+        setPwaGuideOpen(false)
         void Taro.showToast({ title: '已添加到手机桌面', icon: 'none' })
       } else if (outcome === 'unavailable') {
-        setPwaGuideOpen(true)
+        void Taro.showToast({ title: '当前浏览器不支持一键安装，请按步骤手动添加', icon: 'none' })
       }
     } finally {
       pwaPromptingRef.current = false
       setPwaPrompting(false)
     }
+  }
+
+  function onDownloadApk() {
+    if (pwa.inAppBrowser) {
+      void Taro.showToast({ title: `请先在系统浏览器中打开后再下载`, icon: 'none' })
+      return
+    }
+    if (typeof document === 'undefined') return
+    const link = document.createElement('a')
+    link.href = './downloads/lnu-life.apk'
+    link.download = 'lnu-life.apk'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    void Taro.showToast({ title: '开始下载安卓安装包', icon: 'none' })
   }
 
   async function onCopyPageLink() {
@@ -171,11 +188,11 @@ export default function MinePage() {
               hoverClass="mine-row--active"
               aria-label="添加到手机桌面"
               aria-role="button"
-              onClick={() => { void onAddToDesktop() }}
+              onClick={onAddToDesktop}
             >
               <Text className="mine-row__title">添加到手机桌面</Text>
               <View className="mine-row__side">
-                {pwaPrompting ? <Text className="mine-row__meta">请稍候</Text> : null}
+                <Text className="mine-row__meta">{pwa.platform === 'ios' ? 'PWA' : 'PWA / APK'}</Text>
                 <ArrowRight size={18} className="mine-row__arrow" />
               </View>
             </View>
@@ -221,6 +238,10 @@ export default function MinePage() {
         open={pwaGuideOpen}
         platform={pwa.platform}
         inAppBrowser={pwa.inAppBrowser}
+        canPromptPwa={pwa.mode === 'prompt'}
+        pwaPrompting={pwaPrompting}
+        onInstallPwa={() => { void onInstallPwa() }}
+        onDownloadApk={onDownloadApk}
         onClose={() => setPwaGuideOpen(false)}
         onCopyLink={() => { void onCopyPageLink() }}
       />

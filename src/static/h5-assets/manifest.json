@@ -1,0 +1,15 @@
+{
+  "name": "LNU Life",
+  "short_name": "LNU Life",
+  "description": "岭南师范学院校园洗澡 + 洗衣一体化非官方客户端",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#2f7df6",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

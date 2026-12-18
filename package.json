@@ -1,0 +1,71 @@
+{
+  "name": "lnu-life",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LNU Life - 岭南师范学院校园洗澡 + 洗衣一体化客户端",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CR7-2359/LNU-Life.git"
+  },
+  "homepage": "https://lnu-life.pages.dev/",
+  "bugs": {
+    "url": "https://github.com/CR7-2359/LNU-Life/issues"
+  },
+  "templateInfo": {
+    "name": "default",
+    "typescript": true,
+    "css": "none",
+    "framework": "React"
+  },
+  "scripts": {
+    "build:weapp": "taro build --type weapp",
+    "build:h5": "taro build --type h5 && node scripts/generate-sw.mjs",
+    "dev:weapp": "npm run build:weapp -- --watch",
+    "dev:h5": "taro build --type h5 --watch",
+    "preview:h5": "node scripts/serve-h5.mjs",
+    "deploy:h5": "npm run build:h5 && wrangler pages deploy dist/h5 --project-name lnu-life --branch main",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "browserslist": [
+    "last 3 versions",
+    "Android >= 4.1",
+    "ios >= 8"
+  ],
+  "dependencies": {
+    "@babel/runtime": "^7.24.4",
+    "@taroify/core": "^1.1.0",
+    "@taroify/icons": "^1.1.0",
+    "@tarojs/components": "4.3.3",
+    "@tarojs/helper": "4.3.3",
+    "@tarojs/plugin-framework-react": "4.3.3",
+    "@tarojs/plugin-platform-h5": "4.3.3",
+    "@tarojs/plugin-platform-weapp": "4.3.3",
+    "@tarojs/react": "4.3.3",
+    "@tarojs/runtime": "4.3.3",
+    "@tarojs/shared": "4.3.3",
+    "@tarojs/taro": "4.3.3",
+    "jsqr": "^1.4.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.24.4",
+    "@babel/preset-react": "^7.24.1",
+    "@pmmmwh/react-refresh-webpack-plugin": "^0.5.15",
+    "@tarojs/cli": "4.3.3",
+    "@tarojs/taro-loader": "4.3.3",
+    "@tarojs/webpack5-runner": "4.3.3",
+    "@types/react": "^18.3.3",
+    "@types/webpack-env": "^1.18.5",
+    "ajv": "^8.20.0",
+    "babel-preset-taro": "4.3.3",
+    "postcss": "^8.4.38",
+    "react-refresh": "^0.14.0",
+    "typescript": "^5.1.0",
+    "vitest": "^2.1.9",
+    "webpack": "5.91.0",
+    "webpack-dev-server": "^4.15.2",
+    "wrangler": "^4.176.0"
+  }
+}

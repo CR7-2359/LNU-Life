@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>LNU Life · 支付宝收银台</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #f4f6fb; color: #14203a; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Segoe UI", Arial, sans-serif; }
+    main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px; box-sizing: border-box; text-align: center; }
+    .card { width: 100%; max-width: 340px; background: #ffffff; border-radius: 20px; padding: 32px 24px; box-shadow: 0 6px 24px rgba(31, 74, 143, 0.08); }
+    .badge { width: 56px; height: 56px; border-radius: 50%; background: #1677ff; color: #ffffff; font-size: 28px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin: 0 auto 18px; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    .amount { font-size: 32px; font-weight: 700; margin: 6px 0 12px; font-variant-numeric: tabular-nums; }
+    .msg { font-size: 14px; line-height: 1.6; color: #6b7688; margin: 0; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div class="badge">支</div>
+    <h1 id="title">正在打开支付宝收银台…</h1>
+    <p id="amount" class="amount"></p>
+    <p id="msg" class="msg">请稍候</p>
+  </div>
+</main>
+<script>
+(function () {
+  var params = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+  var orderStr = params.get('orderStr') || '';
+  var amount = params.get('amount') || '';
+  var titleEl = document.getElementById('title');
+  var msgEl = document.getElementById('msg');
+  var amountEl = document.getElementById('amount');
+  if (amount) amountEl.textContent = '¥' + amount;
+  if (!orderStr) {
+    titleEl.textContent = '缺少支付参数';
+    msgEl.textContent = '请返回 LNU Life 重新发起支付。';
+    return;
+  }
+  var started = false;
+  var attempts = 0;
+  function pay() {
+    if (started) return;
+    if (!window.AlipayJSBridge) {
+      if (attempts++ > 50) {
+        titleEl.textContent = '未检测到支付宝环境';
+        msgEl.textContent = '请从 LNU Life 点「支付宝支付」进入本页面。';
+        return;
+      }
+      setTimeout(pay, 200);
+      return;
+    }
+    started = true;
+    titleEl.textContent = '请在支付宝中确认付款';
+    msgEl.textContent = '付款完成后会自动返回结果页。';
+    window.AlipayJSBridge.call('tradePay', { orderStr: orderStr }, function (result) {
+      var code = String((result && result.resultCode) || '');
+      if (code === '9000') {
+        titleEl.textContent = '支付成功';
+        msgEl.textContent = '正在返回 LNU Life 确认结果…';
+        setTimeout(function () {
+          try { window.AlipayJSBridge.call('popWindow'); } catch (e) {}
+        }, 600);
+      } else if (code === '6001') {
+        titleEl.textContent = '已取消支付';
+        msgEl.textContent = '可以返回 LNU Life 重新发起支付。';
+      } else {
+        titleEl.textContent = '支付未完成';
+        msgEl.textContent = '返回码 ' + (code || '未知') + '，请返回 LNU Life 查看订单状态后重试。';
+      }
+    });
+  }
+  if (window.AlipayJSBridge) pay(); else document.addEventListener('AlipayJSBridgeReady', pay, { once: true });
+})();
+</script>
+</body>
+</html>

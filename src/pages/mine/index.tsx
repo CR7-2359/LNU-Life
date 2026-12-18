@@ -1,0 +1,231 @@
+import { useRef, useState } from 'react'
+import { View, Text } from '@tarojs/components'
+import Taro, { useDidShow } from '@tarojs/taro'
+import { ArrowRight } from '@taroify/icons'
+import PullRefresh from '@taroify/core/pull-refresh'
+import {
+  qzxyStore,
+  refreshQzxyAccount,
+  qzxyLogout
+} from '../../store/qzxyStore'
+import {
+  qiekjStore,
+  refreshQiekjAll,
+  qiekjLogout
+} from '../../store/qiekjStore'
+import { encodeQzxyToken } from '../../services/qzxy/token'
+import { pwaFlow, pwaStore } from '../../services/h5/pwa'
+import { APP_VERSION } from '../../constants/appInfo'
+import {
+  PageHeading,
+  PageNav,
+  PageShell,
+  useFeedback
+} from '../../components/ui'
+import { AboutSheet } from './components/AboutSheet'
+import { AccountSheet, type AccountPlatform } from './components/AccountSheet'
+import { DesktopGuideSheet } from './components/DesktopGuideSheet'
+
+export default function MinePage() {
+  const qz = qzxyStore.useStore()
+  const qk = qiekjStore.useStore()
+  const pwa = pwaStore.useStore()
+  const feedback = useFeedback()
+
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [accountTokenPlatform, setAccountTokenPlatform] = useState<AccountPlatform | null>(null)
+  const [pwaGuideOpen, setPwaGuideOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [pwaPrompting, setPwaPrompting] = useState(false)
+  const pwaPromptingRef = useRef(false)
+
+  useDidShow(() => {
+    if (qzxyStore.getState().session) void refreshQzxyAccount()
+    if (qiekjStore.getState().token) void refreshQiekjAll()
+  })
+
+  async function onRefresh() {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      const tasks: Promise<unknown>[] = []
+      if (qzxyStore.getState().session) tasks.push(refreshQzxyAccount())
+      if (qiekjStore.getState().token) tasks.push(refreshQiekjAll())
+      await Promise.allSettled(tasks)
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  async function onQzxyLogout() {
+    const confirmed = await feedback.confirm({
+      title: '退出趣智校园',
+      message: '将清除本机保存的常用设备、活跃订单和账单缓存。',
+      confirmText: '退出',
+      danger: true
+    })
+    if (confirmed) qzxyLogout()
+  }
+
+  async function onQiekjLogout() {
+    const hasPending = !!qiekjStore.getState().pendingOrder
+    const confirmed = await feedback.confirm({
+      title: '退出胖乖生活',
+      message: hasPending ? '当前有未支付订单，退出后本机记录会被清除。' : '将清除本机登录凭证与订单记录。',
+      confirmText: '退出',
+      danger: true
+    })
+    if (confirmed) qiekjLogout()
+  }
+
+  const qzxyTokenText = qz.session ? encodeQzxyToken(qz.session) : ''
+  const qiekjTokenText = qk.token || ''
+
+  async function onCopyToken(text: string) {
+    try {
+      await Taro.setClipboardData({ data: text })
+      void Taro.showToast({ title: '已复制', icon: 'none' })
+    } catch {
+      void Taro.showToast({ title: '复制失败，请长按选择', icon: 'none' })
+    }
+  }
+
+  const isH5 = process.env.TARO_ENV === 'h5'
+  const showPwaEntry = isH5 && pwa.mobile && pwa.mode !== 'installed'
+  const loggedAccounts = (qz.session ? 1 : 0) + (qk.token ? 1 : 0)
+  const accountSummary = loggedAccounts === 0 ? '未登录' : `${loggedAccounts}/2 已登录`
+
+  function onOpenAccounts() {
+    setAccountTokenPlatform(null)
+    setAccountOpen(true)
+  }
+
+  function onCloseAccounts() {
+    setAccountOpen(false)
+    setAccountTokenPlatform(null)
+  }
+
+  function onGoLogin(platform: AccountPlatform) {
+    onCloseAccounts()
+    void Taro.navigateTo({ url: `/pages/login/index?platform=${platform}` })
+  }
+
+  async function onAddToDesktop() {
+    if (pwaPromptingRef.current) return
+    if (pwa.mode !== 'prompt') {
+      setPwaGuideOpen(true)
+      return
+    }
+    pwaPromptingRef.current = true
+    setPwaPrompting(true)
+    try {
+      const outcome = await pwaFlow.promptInstall()
+      if (outcome === 'accepted') {
+        void Taro.showToast({ title: '已添加到手机桌面', icon: 'none' })
+      } else if (outcome === 'unavailable') {
+        setPwaGuideOpen(true)
+      }
+    } finally {
+      pwaPromptingRef.current = false
+      setPwaPrompting(false)
+    }
+  }
+
+  async function onCopyPageLink() {
+    if (typeof window === 'undefined') return
+    try {
+      await Taro.setClipboardData({ data: window.location.href })
+      void Taro.showToast({ title: '链接已复制', icon: 'none' })
+    } catch {
+      void Taro.showToast({ title: '复制失败，请长按地址栏复制', icon: 'none' })
+    }
+  }
+
+  return (
+    <PageShell>
+      <PageNav />
+      <PageHeading title="我的" />
+
+      <PullRefresh loading={refreshing} onRefresh={() => { void onRefresh() }}>
+        <View className="mine-list-card">
+          <View
+            className="mine-row"
+            hoverClass="mine-row--active"
+            aria-label="打开账号管理"
+            aria-role="button"
+            onClick={onOpenAccounts}
+          >
+            <Text className="mine-row__title">账号管理</Text>
+            <View className="mine-row__side">
+              <Text className={`mine-row__meta ${loggedAccounts > 0 ? 'mine-row__meta--active' : ''}`.trim()}>
+                {accountSummary}
+              </Text>
+              <ArrowRight size={18} className="mine-row__arrow" />
+            </View>
+          </View>
+
+          {showPwaEntry ? (
+            <View
+              className="mine-row"
+              hoverClass="mine-row--active"
+              aria-label="添加到手机桌面"
+              aria-role="button"
+              onClick={() => { void onAddToDesktop() }}
+            >
+              <Text className="mine-row__title">添加到手机桌面</Text>
+              <View className="mine-row__side">
+                {pwaPrompting ? <Text className="mine-row__meta">请稍候</Text> : null}
+                <ArrowRight size={18} className="mine-row__arrow" />
+              </View>
+            </View>
+          ) : null}
+
+          <View
+            className="mine-row"
+            hoverClass="mine-row--active"
+            aria-label="关于 LNU Life"
+            aria-role="button"
+            onClick={() => setAboutOpen(true)}
+          >
+            <Text className="mine-row__title">关于 LNU Life</Text>
+            <View className="mine-row__side">
+              <Text className="mine-row__meta">v{APP_VERSION}</Text>
+              <ArrowRight size={18} className="mine-row__arrow" />
+            </View>
+          </View>
+        </View>
+
+        <Text className="mine-footnote">LNU Life · 非官方校园客户端</Text>
+      </PullRefresh>
+
+      <AccountSheet
+        open={accountOpen}
+        tokenPlatform={accountTokenPlatform}
+        qz={qz}
+        qk={qk}
+        qzxyToken={qzxyTokenText}
+        qiekjToken={qiekjTokenText}
+        onClose={onCloseAccounts}
+        onBack={() => setAccountTokenPlatform(null)}
+        onLogin={onGoLogin}
+        onShowToken={platform => setAccountTokenPlatform(platform)}
+        onLogout={platform => {
+          if (platform === 'qzxy') void onQzxyLogout()
+          else void onQiekjLogout()
+        }}
+        onCopyToken={text => { void onCopyToken(text) }}
+      />
+
+      <DesktopGuideSheet
+        open={pwaGuideOpen}
+        platform={pwa.platform}
+        inAppBrowser={pwa.inAppBrowser}
+        onClose={() => setPwaGuideOpen(false)}
+        onCopyLink={() => { void onCopyPageLink() }}
+      />
+
+      <AboutSheet open={aboutOpen} onClose={() => setAboutOpen(false)} />
+    </PageShell>
+  )
+}

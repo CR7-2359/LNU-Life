@@ -1,0 +1,17 @@
+{
+  "miniprogramRoot": "dist/weapp/",
+  "projectname": "LNU_Life",
+  "description": "LNU Life - 岭南师范学院校园洗澡 + 洗衣一体化",
+  "appid": "touristappid",
+  "setting": {
+    "urlCheck": false,
+    "es6": false,
+    "enhance": false,
+    "postcss": false,
+    "minified": false,
+    "newFeature": false
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.4.0",
+  "condition": {}
+}

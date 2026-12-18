@@ -1,0 +1,17 @@
+/
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/alipay-cashier
+  Cache-Control: no-cache
+/alipay-cashier.html
+  Cache-Control: no-cache
+/manifest.json
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
+/js/*
+  Cache-Control: public, max-age=31536000, immutable
+/css/*
+  Cache-Control: public, max-age=31536000, immutable

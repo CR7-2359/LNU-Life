@@ -30,17 +30,22 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
     private static final String HOME_URL = "https://lnu-life.ddll.online/";
@@ -175,6 +180,17 @@ public class MainActivity extends Activity {
                     mainFrameFailed = true;
                     errorOverlay.setVisibility(View.VISIBLE);
                 }
+            }
+        });
+
+        view.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+            if (url == null) return;
+            boolean isApk = "application/vnd.android.package-archive".equalsIgnoreCase(mimetype)
+                || url.toLowerCase().contains(".apk");
+            if (isApk) {
+                downloadAndInstallApk(url);
+            } else {
+                openExternalUri(Uri.parse(url), "无法打开下载链接");
             }
         });
 
@@ -414,9 +430,145 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(notes)
-            .setPositiveButton("立即更新", (dialog, which) -> openExternalUri(Uri.parse(apkUrl), "无法打开下载链接"))
+            .setPositiveButton("立即更新", (dialog, which) -> downloadAndInstallApk(apkUrl))
             .setNegativeButton("暂不更新", null)
             .show();
+    }
+
+    private void downloadAndInstallApk(final String apkUrl) {
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        container.setPadding(pad, dp(16), pad, dp(8));
+
+        final TextView statusView = new TextView(this);
+        statusView.setText("正在连接服务器...");
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        container.addView(statusView);
+
+        final ProgressBar progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setIndeterminate(true);
+        progressBar.setMax(100);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        barLp.topMargin = dp(12);
+        container.addView(progressBar, barLp);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("正在下载更新")
+            .setView(container)
+            .setCancelable(false)
+            .setNegativeButton("取消", (d, w) -> cancelled.set(true))
+            .create();
+        dialog.show();
+
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(apkUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                conn.setInstanceFollowRedirects(true);
+                conn.setUseCaches(false);
+                if (conn.getResponseCode() != 200) {
+                    throw new RuntimeException("HTTP " + conn.getResponseCode());
+                }
+
+                final int total = conn.getContentLength();
+                File dir = new File(getCacheDir(), "updates");
+                if (!dir.exists() && !dir.mkdirs()) {
+                    throw new RuntimeException("无法创建缓存目录");
+                }
+                final File target = new File(dir, "lnu-life.apk");
+                final File tmp = new File(dir, "lnu-life.apk.part");
+
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream out = new FileOutputStream(tmp)) {
+                    byte[] buf = new byte[8192];
+                    int read;
+                    long downloaded = 0;
+                    long lastUiUpdate = 0;
+                    while ((read = in.read(buf)) != -1) {
+                        if (cancelled.get()) {
+                            return;
+                        }
+                        out.write(buf, 0, read);
+                        downloaded += read;
+                        long now = System.currentTimeMillis();
+                        if (now - lastUiUpdate >= 100 || downloaded == total) {
+                            lastUiUpdate = now;
+                            final long doneBytes = downloaded;
+                            runOnUiThread(() -> {
+                                if (!dialog.isShowing()) return;
+                                if (total > 0) {
+                                    int pct = (int) Math.min(100, (doneBytes * 100L) / total);
+                                    progressBar.setIndeterminate(false);
+                                    progressBar.setProgress(pct);
+                                    statusView.setText("已下载 " + pct + "% (" + formatKb(doneBytes) + " / " + formatKb(total) + ")");
+                                } else {
+                                    statusView.setText("已下载 " + formatKb(doneBytes));
+                                }
+                            });
+                        }
+                    }
+                    out.flush();
+                }
+
+                if (cancelled.get()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                    return;
+                }
+                if (target.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                }
+                if (!tmp.renameTo(target)) {
+                    throw new RuntimeException("保存安装包失败");
+                }
+
+                runOnUiThread(() -> {
+                    if (dialog.isShowing()) dialog.dismiss();
+                    installApkFile();
+                });
+            } catch (Exception e) {
+                if (!cancelled.get()) {
+                    runOnUiThread(() -> {
+                        if (dialog.isShowing()) dialog.dismiss();
+                        Toast.makeText(MainActivity.this, "下载失败，已改用浏览器下载", Toast.LENGTH_SHORT).show();
+                        openExternalUri(Uri.parse(apkUrl), "无法打开下载链接");
+                    });
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    private String formatKb(long bytes) {
+        if (bytes >= 1024 * 1024) {
+            return String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+        }
+        return Math.max(1, bytes / 1024) + " KB";
+    }
+
+    private void installApkFile() {
+        try {
+            Uri contentUri = Uri.parse("content://" + getPackageName() + ".fileprovider/updates/lnu-life.apk");
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(contentUri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法调起安装界面，请改用浏览器下载", Toast.LENGTH_SHORT).show();
+            openExternalUri(Uri.parse(DEFAULT_APK_URL), "无法打开下载链接");
+        }
     }
 
     private class AndroidBridge {

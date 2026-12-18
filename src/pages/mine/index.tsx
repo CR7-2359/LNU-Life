@@ -154,12 +154,25 @@ export default function MinePage() {
     void Taro.showToast({ title: '开始下载安卓安装包', icon: 'none' })
   }
 
-  function onCheckAndroidUpdate() {
+  async function onCheckAndroidUpdate() {
     if (androidBridge?.checkUpdate) {
       androidBridge.checkUpdate()
       return
     }
-    onDownloadApk()
+    const copy = await feedback.confirm({
+      title: '需要更新安装包',
+      message: '当前安装包版本较旧，不支持应用内直接下载。请复制下载链接后，在手机系统浏览器中打开安装新版。',
+      confirmText: '复制下载链接',
+      cancelText: '关闭'
+    })
+    if (copy) {
+      try {
+        await Taro.setClipboardData({ data: 'https://lnu-life.ddll.online/downloads/lnu-life.apk' })
+        void Taro.showToast({ title: '下载链接已复制', icon: 'none' })
+      } catch {
+        void Taro.showToast({ title: '复制失败，请用浏览器打开 lnu-life.ddll.online', icon: 'none' })
+      }
+    }
   }
 
   async function onCopyPageLink() {
@@ -217,7 +230,7 @@ export default function MinePage() {
               hoverClass="mine-row--active"
               aria-label="检查安卓端更新"
               aria-role="button"
-              onClick={onCheckAndroidUpdate}
+              onClick={() => { void onCheckAndroidUpdate() }}
             >
               <Text className="mine-row__title">检查安卓端更新</Text>
               <View className="mine-row__side">

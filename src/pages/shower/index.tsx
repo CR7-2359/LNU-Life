@@ -299,7 +299,6 @@ export default function ShowerPage() {
             if (autoRemain !== null) {
               details.push(autoRemain > 0 ? `自动关闭倒计时 ${formatDuration(autoRemain)}` : '正在确认设备状态')
             }
-            if (order.preDeductMoney != null) details.push(`预扣 ${formatYuan(order.preDeductMoney)}`)
             return (
               <SessionCard
                 key={order.snCode}

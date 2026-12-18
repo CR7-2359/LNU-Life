@@ -2,7 +2,7 @@
 
 面向岭南师范学院的**校园洗澡 + 洗衣一体化**非官方客户端：用 **趣智校园** 控制宿舍热水器洗澡，用 **胖乖生活** 扫码选套餐并支付校园自助洗衣机。
 
-网页链接：<[https://github.com/CR7-2359/LNU-Life](https://lnu-life.ddll.onlin)> · 参与贡献请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+网页链接：<https://lnu-life.ddll.onlin(https://lnu-life.ddll.onlin)> · 参与贡献请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 > ⚠️ 本项目是非官方客户端，仅供学习交流。所有设备控制、计费与支付都由趣智校园 / 胖乖生活平台完成；接口来自平台官方客户端（参考 linyu、pangguai-ios、qiekj-android 等开源实现），可能随时变化。账号、设备与费用风险由使用者自行承担。
 

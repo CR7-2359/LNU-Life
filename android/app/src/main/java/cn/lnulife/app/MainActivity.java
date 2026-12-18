@@ -46,7 +46,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        configureSystemBars();
 
         FrameLayout root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
@@ -65,6 +64,7 @@ public class MainActivity extends Activity {
         root.addView(errorOverlay);
 
         setContentView(root);
+        configureSystemBars();
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);

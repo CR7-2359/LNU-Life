@@ -14,6 +14,8 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -56,12 +58,22 @@ public class MainActivity extends Activity {
 
     private FrameLayout rootLayout;
     private WebView webView;
+    private LinearLayout loadingOverlay;
+    private TextView loadingTitle;
+    private TextView loadingDesc;
+    private ProgressBar topProgressBar;
     private LinearLayout errorOverlay;
     private TextView errorTitle;
     private TextView errorDesc;
     private PermissionRequest pendingPermissionRequest;
     private boolean mainFrameFailed = false;
     private volatile boolean checkingUpdate = false;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable slowLoadHintRunnable = () -> {
+        if (loadingDesc != null && loadingOverlay != null && loadingOverlay.getVisibility() == View.VISIBLE) {
+            loadingDesc.setText("首次加载资源较多，请耐心等待…");
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -79,16 +91,31 @@ public class MainActivity extends Activity {
         configureWebView(webView);
         rootLayout.addView(webView);
 
+        loadingOverlay = buildLoadingOverlay();
+        rootLayout.addView(loadingOverlay);
+
         errorOverlay = buildErrorOverlay();
         errorOverlay.setVisibility(View.GONE);
         rootLayout.addView(errorOverlay);
+
+        topProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        topProgressBar.setMax(100);
+        FrameLayout.LayoutParams progressLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(3)
+        );
+        progressLp.gravity = Gravity.TOP;
+        rootLayout.addView(topProgressBar, progressLp);
 
         setContentView(rootLayout);
         applyThemeAppearance();
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
+            hideLoadingOverlay();
+            topProgressBar.setVisibility(View.GONE);
         } else {
+            startSlowLoadTimer();
             webView.loadUrl(HOME_URL);
             checkForUpdates(false);
         }
@@ -106,6 +133,15 @@ public class MainActivity extends Activity {
 
         if (rootLayout != null) {
             rootLayout.setBackgroundColor(bgColor);
+        }
+        if (loadingOverlay != null) {
+            loadingOverlay.setBackgroundColor(bgColor);
+        }
+        if (loadingTitle != null) {
+            loadingTitle.setTextColor(Color.parseColor(night ? "#F3F4F6" : "#111827"));
+        }
+        if (loadingDesc != null) {
+            loadingDesc.setTextColor(Color.parseColor(night ? "#9CA3AF" : "#6B7280"));
         }
         if (errorOverlay != null) {
             errorOverlay.setBackgroundColor(bgColor);
@@ -172,12 +208,20 @@ public class MainActivity extends Activity {
                 if (!mainFrameFailed) {
                     errorOverlay.setVisibility(View.GONE);
                 }
+                hideLoadingOverlay();
+                if (topProgressBar != null) {
+                    topProgressBar.setVisibility(View.GONE);
+                }
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
                     mainFrameFailed = true;
+                    hideLoadingOverlay();
+                    if (topProgressBar != null) {
+                        topProgressBar.setVisibility(View.GONE);
+                    }
                     errorOverlay.setVisibility(View.VISIBLE);
                 }
             }
@@ -195,6 +239,21 @@ public class MainActivity extends Activity {
         });
 
         view.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                if (topProgressBar != null) {
+                    if (newProgress >= 100) {
+                        topProgressBar.setVisibility(View.GONE);
+                    } else {
+                        topProgressBar.setVisibility(View.VISIBLE);
+                        topProgressBar.setProgress(newProgress);
+                    }
+                }
+                if (newProgress >= 85) {
+                    hideLoadingOverlay();
+                }
+            }
+
             @Override
             public void onPermissionRequest(PermissionRequest request) {
                 if (request == null) return;
@@ -307,6 +366,7 @@ public class MainActivity extends Activity {
         retryBtn.setOnClickListener(v -> {
             mainFrameFailed = false;
             errorOverlay.setVisibility(View.GONE);
+            showLoadingOverlay();
             if (webView.getUrl() != null && !webView.getUrl().isEmpty()) {
                 webView.reload();
             } else {
@@ -316,6 +376,75 @@ public class MainActivity extends Activity {
         layout.addView(retryBtn);
 
         return layout;
+    }
+
+    private LinearLayout buildLoadingOverlay() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        int pad = dp(32);
+        layout.setPadding(pad, pad, pad, pad);
+
+        ProgressBar spinner = new ProgressBar(this);
+        layout.addView(spinner);
+
+        loadingTitle = new TextView(this);
+        loadingTitle.setText("LNU Life");
+        loadingTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        loadingTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        loadingTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        titleLp.topMargin = dp(14);
+        layout.addView(loadingTitle, titleLp);
+
+        loadingDesc = new TextView(this);
+        loadingDesc.setText("正在连接校园服务…");
+        loadingDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        loadingDesc.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        descLp.topMargin = dp(6);
+        layout.addView(loadingDesc, descLp);
+
+        return layout;
+    }
+
+    private void startSlowLoadTimer() {
+        mainHandler.removeCallbacks(slowLoadHintRunnable);
+        if (loadingDesc != null) {
+            loadingDesc.setText("正在连接校园服务…");
+        }
+        mainHandler.postDelayed(slowLoadHintRunnable, 3000);
+    }
+
+    private void showLoadingOverlay() {
+        if (loadingOverlay != null) {
+            loadingOverlay.animate().cancel();
+            loadingOverlay.setAlpha(1f);
+            loadingOverlay.setVisibility(View.VISIBLE);
+        }
+        startSlowLoadTimer();
+    }
+
+    private void hideLoadingOverlay() {
+        mainHandler.removeCallbacks(slowLoadHintRunnable);
+        if (loadingOverlay != null && loadingOverlay.getVisibility() == View.VISIBLE) {
+            loadingOverlay.animate()
+                .alpha(0f)
+                .setDuration(200)
+                .withEndAction(() -> {
+                    if (loadingOverlay != null) {
+                        loadingOverlay.setVisibility(View.GONE);
+                        loadingOverlay.setAlpha(1f);
+                    }
+                })
+                .start();
+        }
     }
 
     private int dp(int value) {
@@ -608,6 +737,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
         if (pendingPermissionRequest != null) {
             pendingPermissionRequest.deny();
             pendingPermissionRequest = null;

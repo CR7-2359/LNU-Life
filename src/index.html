@@ -15,9 +15,97 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <title>LNU Life</title>
+  <style>
+    #app-boot-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+      background: #f5f5f7;
+      color: #1d1d1f;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      transition: opacity 0.22s ease;
+    }
+    #app-boot-splash.is-leaving {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .boot-mark {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: #111111;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .boot-title {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .boot-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #6e6e73;
+    }
+    .boot-spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(110, 110, 115, 0.28);
+      border-top-color: #1d1d1f;
+      border-radius: 50%;
+      animation: boot-spin 0.8s linear infinite;
+    }
+    @keyframes boot-spin {
+      to { transform: rotate(360deg); }
+    }
+    @media (prefers-color-scheme: dark) {
+      #app-boot-splash {
+        background: #111113;
+        color: #f5f5f7;
+      }
+      .boot-mark {
+        background: #2c2c2e;
+        color: #f5f5f7;
+      }
+      .boot-status {
+        color: #a1a1a6;
+      }
+      .boot-spinner {
+        border-color: rgba(161, 161, 166, 0.28);
+        border-top-color: #f5f5f7;
+      }
+    }
+  </style>
   <script><%= htmlWebpackPlugin.options.script %></script>
 </head>
 <body>
   <div id="app"></div>
+  <div id="app-boot-splash" aria-live="polite">
+    <div class="boot-mark">水</div>
+    <div class="boot-title">LNU Life</div>
+    <div class="boot-status">
+      <span class="boot-spinner" aria-hidden="true"></span>
+      <span id="app-boot-text">正在加载校园服务…</span>
+    </div>
+  </div>
+  <script>
+    window.__lnuBootTimer = setTimeout(function () {
+      var el = document.getElementById('app-boot-text');
+      if (el) el.textContent = '首次加载资源较多，请稍候…';
+    }, 3000);
+  </script>
 </body>
 </html>

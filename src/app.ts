@@ -1,4 +1,4 @@
-import { createElement, PropsWithChildren } from 'react'
+import { createElement, PropsWithChildren, useEffect } from 'react'
 import ConfigProvider from '@taroify/core/config-provider'
 import { initPwaInstall } from './services/h5/pwa'
 import '@taroify/icons/index.css'
@@ -113,6 +113,24 @@ const theme = {
 }
 
 function App({ children }: PropsWithChildren<any>) {
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'h5' || typeof document === 'undefined') return
+    const win = window as unknown as { __lnuBootTimer?: number }
+    if (win.__lnuBootTimer) {
+      clearTimeout(win.__lnuBootTimer)
+      win.__lnuBootTimer = undefined
+    }
+    const splash = document.getElementById('app-boot-splash')
+    if (!splash) return
+    splash.classList.add('is-leaving')
+    const removeTimer = window.setTimeout(() => {
+      splash.remove()
+    }, 220)
+    return () => {
+      window.clearTimeout(removeTimer)
+    }
+  }, [])
+
   return createElement(
     ConfigProvider,
     { theme },

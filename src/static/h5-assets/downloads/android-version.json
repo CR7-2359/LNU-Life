@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "0.1.2",
+  "versionCode": 4,
+  "versionName": "0.1.3",
   "apkUrl": "https://lnu-life.ddll.online/downloads/lnu-life.apk",
-  "notes": "1. 更新下载新增应用内进度条，下载完成自动弹出安装界面\n2. 适配全机型原生深色模式"
+  "notes": "1. 新增原生启动加载提示与顶部加载进度条，告别白屏等待\n2. 网页端同步支持首屏加载提示与暗色模式"
 }

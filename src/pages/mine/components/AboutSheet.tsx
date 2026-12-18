@@ -4,7 +4,6 @@ import Button from '@taroify/core/button'
 import { ArrowRight, DescriptionOutlined, LinkOutlined } from '@taroify/icons'
 import {
   APP_NAME,
-  APP_VERSION,
   GITHUB_REPO_URL,
   SITE_URL
 } from '../../../constants/appInfo'
@@ -12,6 +11,7 @@ import { AppSheet } from '../../../components/AppSheet'
 
 interface AboutSheetProps {
   open: boolean
+  androidVersion?: string
   onClose: () => void
 }
 
@@ -24,7 +24,7 @@ async function copyText(text: string, successTitle: string) {
   }
 }
 
-export function AboutSheet({ open, onClose }: AboutSheetProps) {
+export function AboutSheet({ open, androidVersion, onClose }: AboutSheetProps) {
   function onOpenGithub() {
     if (process.env.TARO_ENV === 'h5' && typeof window !== 'undefined') {
       const opened = window.open(GITHUB_REPO_URL, '_blank')
@@ -47,7 +47,9 @@ export function AboutSheet({ open, onClose }: AboutSheetProps) {
         <View className="about-hero__mark"><Text className="about-hero__glyph">水</Text></View>
         <View className="about-hero__main">
           <Text className="about-hero__name">{APP_NAME}</Text>
-          <Text className="about-hero__meta">版本 v{APP_VERSION} · 非官方客户端</Text>
+          <Text className="about-hero__meta">
+            {androidVersion ? `版本 v${androidVersion} · 非官方客户端` : '非官方校园客户端'}
+          </Text>
         </View>
       </View>
 
@@ -79,7 +81,7 @@ export function AboutSheet({ open, onClose }: AboutSheetProps) {
           <View className="about-link__icon"><LinkOutlined size={20} /></View>
           <View className="about-link__main">
             <Text className="about-link__title">线上地址</Text>
-            <Text className="about-link__meta">lnu-life.pages.dev</Text>
+            <Text className="about-link__meta">{SITE_URL.replace(/^https?:\/\/|\/$/g, '')}</Text>
           </View>
           <Text className="about-link__action">复制</Text>
         </View>

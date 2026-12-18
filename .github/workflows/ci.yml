@@ -1,0 +1,95 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PHOENIX_HOST: 161.153.88.23
+  SMOKE_BASE_URL: https://lnu-life.ddll.online
+
+jobs:
+  checks:
+    name: Tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Run unit tests
+        run: npm test
+      - name: Build H5
+        run: npm run build:h5
+
+      - name: Upload H5 artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-h5
+          path: dist/h5
+          retention-days: 1
+
+  deploy:
+    name: Deploy to Phoenix
+    needs: checks
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: lnu-life-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-h5
+          path: dist/h5
+
+      - name: Upload dist/h5 to Phoenix
+        env:
+          SSH_KEY: ${{ secrets.PHOENIX_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PHOENIX_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_KEY" && test -n "$KNOWN_HOSTS" || { echo '缺少凤凰城 SSH 凭据 (PHOENIX_SSH_PRIVATE_KEY / PHOENIX_KNOWN_HOSTS)' >&2; exit 1; }
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$dir/known_hosts"
+
+          ssh_opts=(-i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$dir/known_hosts")
+          remote="ubuntu@$PHOENIX_HOST"
+
+          ssh "${ssh_opts[@]}" "$remote" "rm -rf /tmp/lnu-life-staging && mkdir -p /tmp/lnu-life-staging"
+          rsync -az --delete -e "ssh ${ssh_opts[*]}" dist/h5/ "$remote:/tmp/lnu-life-staging/"
+          ssh "${ssh_opts[@]}" "$remote" "rsync -a --delete /tmp/lnu-life-staging/ /var/www/lnu-life/ && rm -rf /tmp/lnu-life-staging"
+
+      - name: Smoke test public entry
+        run: |
+          node --input-type=module -e '
+            import { lookup } from "node:dns/promises";
+            import assert from "node:assert/strict";
+            const host = new URL(process.env.SMOKE_BASE_URL).hostname;
+            const ips = await lookup(host, { all: true });
+            assert(ips.length && ips.every(({ address }) => address === process.env.PHOENIX_HOST), JSON.stringify(ips));
+          '
+          curl -fsSIL --max-time 15 "$SMOKE_BASE_URL/" >/dev/null
+          curl -fsSIL --max-time 15 "$SMOKE_BASE_URL/alipay-cashier.html" >/dev/null
+          curl -fsSIL --max-time 15 "$SMOKE_BASE_URL/downloads/lnu-life.apk" >/dev/null

@@ -32,8 +32,8 @@ import android.widget.Toast;
 import java.net.URISyntaxException;
 
 public class MainActivity extends Activity {
-    private static final String HOME_URL = "https://lnu-life.pages.dev/";
-    private static final String ALLOWED_HOST = "lnu-life.pages.dev";
+    private static final String HOME_URL = "https://lnu-life.ddll.online/";
+    private static final String ALLOWED_HOST = "lnu-life.ddll.online";
     private static final String UA_MARKER = "LnuLifeAndroid/0.1.0";
     private static final int REQ_CAMERA = 1001;
 

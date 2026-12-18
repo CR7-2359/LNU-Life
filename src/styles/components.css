@@ -67,7 +67,7 @@
 }
 
 .session-card .taroify-button--primary.taroify-button--contained {
-  color: var(--color-text);
+  color: #111111;
   border-color: #ffffff;
   background: #ffffff;
 }
@@ -1362,7 +1362,7 @@
   z-index: 90;
   padding: 20px 32px 0;
   border-top: 1px solid var(--color-line);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--color-surface-translucent);
   box-shadow: var(--shadow-float);
   backdrop-filter: blur(18px);
 }

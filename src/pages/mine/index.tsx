@@ -13,9 +13,14 @@ import {
   refreshQiekjAll,
   qiekjLogout
 } from '../../store/qiekjStore'
+import {
+  equStore,
+  refreshEquAccount,
+  equLogout
+} from '../../store/equStore'
+import { setShowerProvider, settingsStore } from '../../store/settingsStore'
 import { encodeQzxyToken } from '../../services/qzxy/token'
 import { isAndroidWebViewShell, pwaFlow, pwaStore } from '../../services/h5/pwa'
-import { APP_VERSION } from '../../constants/appInfo'
 import {
   PageHeading,
   PageNav,
@@ -29,6 +34,8 @@ import { DesktopGuideSheet } from './components/DesktopGuideSheet'
 export default function MinePage() {
   const qz = qzxyStore.useStore()
   const qk = qiekjStore.useStore()
+  const eq = equStore.useStore()
+  const settings = settingsStore.useStore()
   const pwa = pwaStore.useStore()
   const feedback = useFeedback()
 
@@ -43,6 +50,7 @@ export default function MinePage() {
   useDidShow(() => {
     if (qzxyStore.getState().session) void refreshQzxyAccount()
     if (qiekjStore.getState().token) void refreshQiekjAll()
+    if (equStore.getState().session) void refreshEquAccount()
   })
 
   async function onRefresh() {
@@ -52,6 +60,7 @@ export default function MinePage() {
       const tasks: Promise<unknown>[] = []
       if (qzxyStore.getState().session) tasks.push(refreshQzxyAccount())
       if (qiekjStore.getState().token) tasks.push(refreshQiekjAll())
+      if (equStore.getState().session) tasks.push(refreshEquAccount())
       await Promise.allSettled(tasks)
     } finally {
       setRefreshing(false)
@@ -79,8 +88,19 @@ export default function MinePage() {
     if (confirmed) qiekjLogout()
   }
 
+  async function onEquLogout() {
+    const confirmed = await feedback.confirm({
+      title: '退出 e趣联',
+      message: '将清除本机保存的 e趣联登录态、常用设备与订单记录。',
+      confirmText: '退出',
+      danger: true
+    })
+    if (confirmed) equLogout()
+  }
+
   const qzxyTokenText = qz.session ? encodeQzxyToken(qz.session) : ''
   const qiekjTokenText = qk.token || ''
+  const equTokenText = eq.session?.token || ''
 
   async function onCopyToken(text: string) {
     try {
@@ -98,8 +118,8 @@ export default function MinePage() {
     ? (window as unknown as { LnuLifeAndroid?: { checkUpdate?: () => void; getVersionName?: () => string } }).LnuLifeAndroid
     : undefined
   const androidVersionName = androidBridge?.getVersionName?.() || ''
-  const loggedAccounts = (qz.session ? 1 : 0) + (qk.token ? 1 : 0)
-  const accountSummary = loggedAccounts === 0 ? '未登录' : `${loggedAccounts}/2 已登录`
+  const loggedAccounts = (qz.session ? 1 : 0) + (qk.token ? 1 : 0) + (eq.session ? 1 : 0)
+  const accountSummary = loggedAccounts === 0 ? '未登录' : `${loggedAccounts}/3 已登录`
 
   function onOpenAccounts() {
     setAccountTokenPlatform(null)
@@ -249,7 +269,6 @@ export default function MinePage() {
           >
             <Text className="mine-row__title">关于 LNU Life</Text>
             <View className="mine-row__side">
-              <Text className="mine-row__meta">v{APP_VERSION}</Text>
               <ArrowRight size={18} className="mine-row__arrow" />
             </View>
           </View>
@@ -261,16 +280,27 @@ export default function MinePage() {
       <AccountSheet
         open={accountOpen}
         tokenPlatform={accountTokenPlatform}
+        showerProvider={settings.showerProvider}
         qz={qz}
         qk={qk}
+        eq={eq}
         qzxyToken={qzxyTokenText}
         qiekjToken={qiekjTokenText}
+        equToken={equTokenText}
         onClose={onCloseAccounts}
         onBack={() => setAccountTokenPlatform(null)}
+        onChangeShowerProvider={provider => {
+          setShowerProvider(provider)
+          void Taro.showToast({
+            title: `已切换为${provider === 'equ' ? 'e趣联' : '趣智校园'}`,
+            icon: 'none'
+          })
+        }}
         onLogin={onGoLogin}
         onShowToken={platform => setAccountTokenPlatform(platform)}
         onLogout={platform => {
           if (platform === 'qzxy') void onQzxyLogout()
+          else if (platform === 'equ') void onEquLogout()
           else void onQiekjLogout()
         }}
         onCopyToken={text => { void onCopyToken(text) }}
@@ -288,7 +318,7 @@ export default function MinePage() {
         onCopyLink={() => { void onCopyPageLink() }}
       />
 
-      <AboutSheet open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <AboutSheet open={aboutOpen} androidVersion={androidVersionName} onClose={() => setAboutOpen(false)} />
     </PageShell>
   )
 }

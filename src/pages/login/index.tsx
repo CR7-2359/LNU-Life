@@ -9,6 +9,7 @@ import Textarea from '@taroify/core/textarea'
 import { sendQzxySmsCode } from '../../services/qzxy/auth'
 import { qzxyLoginByPassword, qzxyLoginBySms, qzxyLoginByToken } from '../../store/qzxyStore'
 import { qiekjSendCode, qiekjLogin, qiekjLoginByToken } from '../../store/qiekjStore'
+import { equLoginByMobile, equLoginByToken } from '../../store/equStore'
 import {
   errorText,
   InlineNotice,
@@ -18,15 +19,20 @@ import {
   SectionHeading
 } from '../../components/ui'
 
-type Platform = 'qzxy' | 'qiekj'
+type Platform = 'qzxy' | 'qiekj' | 'equ'
 type LoginMode = 'sms' | 'password' | 'token'
 type FieldKey = 'phone' | 'code' | 'password' | 'token'
 type FieldErrors = Partial<Record<FieldKey, string>>
 
 export default function LoginPage() {
   const router = useRouter()
-  const [platform, setPlatform] = useState<Platform>(router.params.platform === 'qiekj' ? 'qiekj' : 'qzxy')
-  const [mode, setMode] = useState<LoginMode>('sms')
+  const initialPlatform: Platform = router.params.platform === 'qiekj'
+    ? 'qiekj'
+    : router.params.platform === 'equ'
+      ? 'equ'
+      : 'qzxy'
+  const [platform, setPlatform] = useState<Platform>(initialPlatform)
+  const [mode, setMode] = useState<LoginMode>(initialPlatform === 'equ' ? 'password' : 'sms')
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
@@ -62,6 +68,7 @@ export default function LoginPage() {
     setToken('')
     clearErrors()
     if (p === 'qiekj' && mode === 'password') setMode('sms')
+    if (p === 'equ' && mode === 'sms') setMode('password')
   }
 
   function switchMode(m: LoginMode) {
@@ -75,7 +82,7 @@ export default function LoginPage() {
     if (pages.length > 1) {
       void Taro.navigateBack()
     } else {
-      void Taro.switchTab({ url: target === 'qzxy' ? '/pages/shower/index' : '/pages/laundry/index' })
+      void Taro.switchTab({ url: target === 'qiekj' ? '/pages/laundry/index' : '/pages/shower/index' })
     }
   }
 
@@ -132,10 +139,13 @@ export default function LoginPage() {
     try {
       if (mode === 'token') {
         if (platform === 'qzxy') await qzxyLoginByToken(token.trim())
+        else if (platform === 'equ') await equLoginByToken(token.trim())
         else await qiekjLoginByToken(token.trim())
       } else if (platform === 'qzxy') {
         if (mode === 'sms') await qzxyLoginBySms(phone, code)
         else await qzxyLoginByPassword(phone, password)
+      } else if (platform === 'equ') {
+        await equLoginByMobile(phone, password)
       } else {
         await qiekjLogin(phone, code)
       }
@@ -149,10 +159,11 @@ export default function LoginPage() {
   }
 
   const isQzxy = platform === 'qzxy'
-  const platformName = isQzxy ? '趣智校园' : '胖乖生活'
+  const isEqu = platform === 'equ'
+  const platformName = isQzxy ? '趣智校园' : isEqu ? 'e趣联' : '胖乖生活'
   const submitLabel = mode === 'token'
     ? '使用 Token 登录'
-    : isQzxy && mode === 'password'
+    : mode === 'password'
       ? '登录'
       : '验证码登录'
 
@@ -170,11 +181,12 @@ export default function LoginPage() {
               direction="horizontal"
             >
               <Radio name="qzxy" shape="button">趣智校园</Radio>
+              <Radio name="equ" shape="button">e趣联</Radio>
               <Radio name="qiekj" shape="button">胖乖生活</Radio>
             </Radio.Group>
           </View>
           <Text className="form-context">
-            {isQzxy ? '洗澡账号' : '洗衣账号'}
+            {platform === 'qiekj' ? '洗衣账号' : '洗澡账号'}
           </Text>
         </View>
       </Section>
@@ -188,8 +200,8 @@ export default function LoginPage() {
               onChange={value => switchMode(value as LoginMode)}
               direction="horizontal"
             >
-              <Radio name="sms" shape="button">验证码</Radio>
-              {isQzxy ? <Radio name="password" shape="button">密码</Radio> : null}
+              {!isEqu ? <Radio name="sms" shape="button">验证码</Radio> : null}
+              {platform !== 'qiekj' ? <Radio name="password" shape="button">密码</Radio> : null}
               <Radio name="token" shape="button">Token</Radio>
             </Radio.Group>
           </View>
@@ -230,7 +242,7 @@ export default function LoginPage() {
                   />
                 </Field>
 
-                {isQzxy && mode === 'password' ? (
+                {platform !== 'qiekj' && mode === 'password' ? (
                   <Field label={{ align: 'top', children: '密码' }} feedback={errors.password || undefined}>
                     <Input
                       password

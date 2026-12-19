@@ -9,6 +9,8 @@ import Popup from '@taroify/core/popup'
 import { MoreOutlined, Plus, Qr } from '@taroify/icons'
 import { QrScannerOverlay } from '../../components/QrScannerOverlay'
 import { VirtualList } from '../../components/VirtualList'
+import { settingsStore } from '../../store/settingsStore'
+import { EquShowerView } from './components/EquShowerView'
 import {
   qzxyStore,
   refreshQzxyAccount,
@@ -48,6 +50,12 @@ import {
 
 
 export default function ShowerPage() {
+  const { showerProvider } = settingsStore.useStore()
+  if (showerProvider === 'equ') return <EquShowerView />
+  return <QzxyShowerView />
+}
+
+function QzxyShowerView() {
   const state = qzxyStore.useStore()
   const feedback = useFeedback()
   const [now, setNow] = useState(Date.now())

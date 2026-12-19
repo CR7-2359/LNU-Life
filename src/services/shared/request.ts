@@ -31,6 +31,7 @@ export interface RequestOptions {
   method?: 'GET' | 'POST'
   query?: Record<string, QueryValue>
   form?: Record<string, QueryValue>
+  json?: Record<string, unknown>
   headers?: Record<string, string>
   timeout?: number
 }
@@ -56,9 +57,16 @@ export async function requestJson<T = any>(url: string, opts: RequestOptions = {
       const qs = encodeForm(opts.query)
       if (qs) fullUrl += (fullUrl.includes('?') ? '&' : '?') + qs
     }
-    body = encodeForm(opts.form ?? {})
-    if (!header['content-type'] && !header['Content-Type']) {
-      header['content-type'] = 'application/x-www-form-urlencoded;charset=UTF-8'
+    if (opts.json !== undefined) {
+      body = JSON.stringify(opts.json)
+      if (!header['content-type'] && !header['Content-Type']) {
+        header['content-type'] = 'application/json;charset=UTF-8'
+      }
+    } else {
+      body = encodeForm(opts.form ?? {})
+      if (!header['content-type'] && !header['Content-Type']) {
+        header['content-type'] = 'application/x-www-form-urlencoded;charset=UTF-8'
+      }
     }
   }
 

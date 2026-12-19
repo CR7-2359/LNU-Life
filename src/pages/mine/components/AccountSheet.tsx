@@ -1,22 +1,29 @@
 import { View, Text } from '@tarojs/components'
 import Button from '@taroify/core/button'
+import Radio from '@taroify/core/radio'
 import type { QzxyState } from '../../../store/qzxyStore'
 import type { QiekjState } from '../../../store/qiekjStore'
+import type { EquState } from '../../../store/equStore'
+import type { ShowerProvider } from '../../../store/settingsStore'
 import { formatYuan, toNumber } from '../../../services/shared/money'
 import { AppSheet } from '../../../components/AppSheet'
 import { StatusTag } from '../../../components/ui'
 
-export type AccountPlatform = 'qzxy' | 'qiekj'
+export type AccountPlatform = 'qzxy' | 'qiekj' | 'equ'
 
 interface AccountSheetProps {
   open: boolean
   tokenPlatform: AccountPlatform | null
+  showerProvider: ShowerProvider
   qz: QzxyState
   qk: QiekjState
+  eq: EquState
   qzxyToken: string
   qiekjToken: string
+  equToken: string
   onClose: () => void
   onBack: () => void
+  onChangeShowerProvider: (provider: ShowerProvider) => void
   onLogin: (platform: AccountPlatform) => void
   onShowToken: (platform: AccountPlatform) => void
   onLogout: (platform: AccountPlatform) => void
@@ -26,20 +33,32 @@ interface AccountSheetProps {
 export function AccountSheet({
   open,
   tokenPlatform,
+  showerProvider,
   qz,
   qk,
+  eq,
   qzxyToken,
   qiekjToken,
+  equToken,
   onClose,
   onBack,
+  onChangeShowerProvider,
   onLogin,
   onShowToken,
   onLogout,
   onCopyToken
 }: AccountSheetProps) {
   const astrictTotal = qk.astrict.reduce((sum, item) => sum + (toNumber(item.remainCoin) ?? 0), 0)
-  const tokenText = tokenPlatform === 'qzxy' ? qzxyToken : qiekjToken
-  const tokenTitle = tokenPlatform === 'qzxy' ? '趣智校园 Token' : '胖乖生活 Token'
+  const tokenText = tokenPlatform === 'qzxy'
+    ? qzxyToken
+    : tokenPlatform === 'equ'
+      ? equToken
+      : qiekjToken
+  const tokenTitle = tokenPlatform === 'qzxy'
+    ? '趣智校园 Token'
+    : tokenPlatform === 'equ'
+      ? 'e趣联 Token'
+      : '胖乖生活 Token'
 
   const tokenFooter = tokenPlatform ? (
     tokenText ? (
@@ -75,6 +94,27 @@ export function AccountSheet({
         </View>
       ) : (
         <View className="account-manage-list">
+          <View className="account-manage-card">
+            <View className="account-manage-card__head">
+              <View className="account-manage-card__heading">
+                <Text className="account-manage-card__name">当前洗澡平台</Text>
+                <Text className="account-manage-card__service">不同宿舍楼对应不同平台，切换后在「洗澡」页生效</Text>
+              </View>
+            </View>
+            <View className="account-manage-card__body">
+              <View className="segmented">
+                <Radio.Group
+                  value={showerProvider}
+                  onChange={value => onChangeShowerProvider(value as ShowerProvider)}
+                  direction="horizontal"
+                >
+                  <Radio name="qzxy" shape="button">趣智校园</Radio>
+                  <Radio name="equ" shape="button">e趣联</Radio>
+                </Radio.Group>
+              </View>
+            </View>
+          </View>
+
           <View className="account-manage-card">
             <View className="account-manage-card__head">
               <View className="account-manage-card__glyph"><Text>水</Text></View>
@@ -171,6 +211,46 @@ export function AccountSheet({
                 <>
                   <Text className="account-card__empty">登录后扫码、支付并查看洗衣订单</Text>
                   <Button block color="primary" size="medium" onClick={() => onLogin('qiekj')}>登录胖乖生活</Button>
+                </>
+              )}
+            </View>
+          </View>
+
+          <View className="account-manage-card">
+            <View className="account-manage-card__head">
+              <View className="account-manage-card__glyph"><Text>联</Text></View>
+              <View className="account-manage-card__heading">
+                <Text className="account-manage-card__name">e趣联</Text>
+                <Text className="account-manage-card__service">宿舍热水器 · 洗澡（部分楼栋）</Text>
+              </View>
+              <StatusTag tone={eq.session ? 'success' : 'default'}>{eq.session ? '已登录' : '未登录'}</StatusTag>
+            </View>
+            <View className="account-manage-card__body">
+              {eq.session ? (
+                <>
+                  <View className="account-card__identity">
+                    <Text className="account-card__name">{eq.account?.name || eq.session.name || '已登录'}</Text>
+                    <Text className="account-card__brief">
+                      {eq.account?.telephone || eq.session.telephone || 'e趣联账号'}
+                    </Text>
+                  </View>
+                  {eq.account?.balance != null ? (
+                    <View className="account-balance-grid">
+                      <View className="account-balance-tile">
+                        <Text className="account-balance-tile__label">账户余额</Text>
+                        <Text className="account-balance-tile__value numeric">{formatYuan(eq.account.balance)}</Text>
+                      </View>
+                    </View>
+                  ) : null}
+                  <View className="account-card__actions">
+                    <Button block variant="outlined" size="small" onClick={() => onShowToken('equ')}>查看 Token</Button>
+                    <Button block variant="outlined" color="danger" size="small" onClick={() => onLogout('equ')}>退出登录</Button>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text className="account-card__empty">登录后可切换至 e趣联控制宿舍热水器</Text>
+                  <Button block color="primary" size="medium" onClick={() => onLogin('equ')}>登录 e趣联</Button>
                 </>
               )}
             </View>

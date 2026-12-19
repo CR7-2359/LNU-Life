@@ -1049,6 +1049,8 @@
   display: flex;
   flex-direction: column;
   max-height: 86vh;
+  max-height: 86dvh;
+  overflow: hidden;
   background: var(--color-surface);
 }
 
@@ -1112,10 +1114,19 @@
 .app-sheet__body {
   flex: 1 1 auto;
   min-height: 0;
+  max-height: 68vh;
+  max-height: 68dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 4px 32px 28px;
+  box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
+}
+
+.app-sheet--with-footer .app-sheet__body {
+  max-height: 54vh;
+  max-height: 54dvh;
 }
 
 .app-sheet:not(.app-sheet--with-footer) .app-sheet__body {

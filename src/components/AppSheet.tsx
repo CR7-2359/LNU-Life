@@ -1,5 +1,5 @@
 import type { PropsWithChildren, ReactNode } from 'react'
-import { View, Text } from '@tarojs/components'
+import { ScrollView, View, Text } from '@tarojs/components'
 import { ArrowLeft, Cross } from '@taroify/icons'
 import Popup from '@taroify/core/popup'
 
@@ -25,7 +25,7 @@ export function AppSheet({
   children
 }: AppSheetProps) {
   return (
-    <Popup open={open} placement="bottom" rounded destroyOnClose onClose={onClose}>
+    <Popup open={open} placement="bottom" rounded destroyOnClose lock={false} onClose={onClose}>
       <View className={`app-sheet ${footer ? 'app-sheet--with-footer' : ''} ${className}`.trim()}>
         <View className="app-sheet__handle" />
         <View className="app-sheet__bar">
@@ -42,7 +42,7 @@ export function AppSheet({
           </View>
         </View>
         {subtitle ? <Text className="app-sheet__subtitle">{subtitle}</Text> : null}
-        <View className="app-sheet__body">{children}</View>
+        <ScrollView scrollY className="app-sheet__body">{children}</ScrollView>
         {footer ? <View className="app-sheet__footer">{footer}</View> : null}
       </View>
     </Popup>

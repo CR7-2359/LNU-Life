@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@tarojs/taro', () => ({
   default: {
@@ -14,8 +14,10 @@ import {
   formatQzxyDeviceName,
   isAlreadyClosedMessage,
   orderPresence,
-  ownedOrderNo
+  ownedOrderNo,
+  queryQzxySettlement
 } from '../src/services/qzxy/shower'
+import { qzxyApi } from '../src/services/qzxy/client'
 import {
   isOrderRunning,
   normalizeDeviceDetail,
@@ -80,6 +82,67 @@ describe('趣智校园订单归属判定（照搬 linyu 规则）', () => {
     expect(formatQzxyDeviceName('热水表--1栋宿舍-11层-1001')).toBe('1栋宿舍 1001')
     expect(formatQzxyDeviceName('')).toBe('')
     expect(formatBillDescription('热水器:学生公寓-1号楼-3层-301')).toBe('学生公寓 1号楼 301')
+  })
+})
+
+describe('趣智校园结算查询', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('首次返回 0、第二次返回正数时优先取正数金额', async () => {
+    vi.useFakeTimers()
+    const spy = vi.spyOn(qzxyApi, 'consumeResult')
+      .mockResolvedValueOnce({ success: true, data: { consumeMoney: 0 } })
+      .mockResolvedValueOnce({ success: true, data: { consumeMoney: 1500 } })
+
+    const promise = queryQzxySettlement('SN1', 'O1')
+    await vi.runAllTimersAsync()
+    const res = await promise
+
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(res).toEqual({ kind: 'settled', li: 1500, yuan: 1.5 })
+  })
+
+  it('连续 3 次返回 0（数字或字符串）时按 ¥0.00 已结算处理', async () => {
+    vi.useFakeTimers()
+    const spy = vi.spyOn(qzxyApi, 'consumeResult')
+      .mockResolvedValueOnce({ success: true, data: { consumeMoney: 0 } })
+      .mockResolvedValueOnce({ success: true, data: { consumeMoney: '0' } })
+      .mockResolvedValueOnce({ success: true, data: { consumeMoney: '0.00' } })
+
+    const promise = queryQzxySettlement('SN1', 'O1')
+    await vi.runAllTimersAsync()
+    const res = await promise
+
+    expect(spy).toHaveBeenCalledTimes(3)
+    expect(res).toEqual({ kind: 'settled', li: 0, yuan: 0 })
+  })
+
+  it('字段缺失或 data 为空时仍返回 pending', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(qzxyApi, 'consumeResult').mockResolvedValue({ success: true, data: { consumeMoney: null } })
+
+    const promise = queryQzxySettlement('SN1', 'O1')
+    await vi.runAllTimersAsync()
+    const res = await promise
+
+    expect(res).toEqual({ kind: 'pending', message: '金额尚未生成' })
+  })
+
+  it('首次返回 0 但最后一次查询失败时不误判为 0 元', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(qzxyApi, 'consumeResult')
+      .mockResolvedValueOnce({ success: true, data: { consumeMoney: 0 } })
+      .mockResolvedValueOnce({ success: true, data: { consumeMoney: 0 } })
+      .mockRejectedValueOnce(new Error('网络错误'))
+
+    const promise = queryQzxySettlement('SN1', 'O1')
+    await vi.runAllTimersAsync()
+    const res = await promise
+
+    expect(res).toEqual({ kind: 'pending', message: '网络错误' })
   })
 })
 

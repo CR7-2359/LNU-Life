@@ -435,6 +435,15 @@ export function qzxyClearSettlementNotice(): void {
   qzxyStore.setState({ settlementNotice: null })
 }
 
+/** 手动忽略「待对账」记录（如已确认未产生消费） */
+export function qzxyDismissPendingSettlement(orderNo: string): void {
+  const st = qzxyStore.getState()
+  update({
+    pendingSettlements: st.pendingSettlements.filter(p => p.orderNo !== orderNo),
+    settlementNotice: st.settlementNotice?.orderNo === orderNo ? null : st.settlementNotice
+  })
+}
+
 /**
  * 巡检活跃订单（页面可见时每 15s 调一次）：
  *  - 订单消失（自动关停 / 别处关掉）→ 清理本地状态并结算

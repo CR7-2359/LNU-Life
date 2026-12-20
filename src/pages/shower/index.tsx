@@ -16,6 +16,7 @@ import {
   refreshQzxyAccount,
   qzxyAddDeviceBySerial,
   qzxyClearSettlementNotice,
+  qzxyDismissPendingSettlement,
   qzxyEnsureInitialDevices,
   qzxyLoadBills,
   qzxyPollActiveOrders,
@@ -248,7 +249,8 @@ function QzxyShowerView() {
     try {
       const res = await qzxyRetryPendingSettlement(orderNo)
       if (res && !res.pending) {
-        void Taro.showToast({ title: `已确认 ${formatYuan(res.amountYuan)}`, icon: 'none' })
+        const tip = res.amountYuan === 0 ? '已确认未产生消费' : `已确认 ${formatYuan(res.amountYuan)}`
+        void Taro.showToast({ title: tip, icon: 'none' })
       } else if (!res) {
         void Taro.showToast({ title: '金额尚未生成', icon: 'none' })
       }
@@ -341,14 +343,23 @@ function QzxyShowerView() {
                   subtitle={`${formatDateTime(p.endedAt)} 结束`}
                   separated
                 >
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    loading={retryingNo === p.orderNo}
-                    onClick={() => { void onRetryPending(p.orderNo) }}
-                  >
-                    查询
-                  </Button>
+                  <View className="device-row__side">
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      loading={retryingNo === p.orderNo}
+                      onClick={() => { void onRetryPending(p.orderNo) }}
+                    >
+                      查询
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="text"
+                      onClick={() => qzxyDismissPendingSettlement(p.orderNo)}
+                    >
+                      忽略
+                    </Button>
+                  </View>
                 </DeviceRow>
               ))}
             </Section>
@@ -524,7 +535,9 @@ function QzxyShowerView() {
 
       <Popup open={!!notice} placement="center" rounded onClose={() => qzxyClearSettlementNotice()}>
         <View className="center-sheet">
-          <Text className="sheet-title">{notice?.pending ? '金额待确认' : '本次消费'}</Text>
+          <Text className="sheet-title">
+            {notice?.pending ? '金额待确认' : notice?.amountYuan === 0 ? '本次未产生消费' : '本次消费'}
+          </Text>
           <Text className="settlement-amount numeric">
             {notice?.pending ? '—' : formatYuan(notice?.amountYuan)}
           </Text>

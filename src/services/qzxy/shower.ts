@@ -387,9 +387,15 @@ export type SettlementOutcome =
   | { kind: 'settled'; li: number; yuan: number }
   | { kind: 'pending'; message: string }
 
-/** 查询消费结果：consumeMoney 单位是厘。正数才算确认，0 或失败返回待对账 */
+/**
+ * 查询消费结果：consumeMoney 单位是厘。
+ * 轮询 3 次优先等待正数金额（兼容短暂延迟出账）；
+ * 若轮询结束仍明确返回 consumeMoney === 0，按 ¥0.00 已结算处理（覆盖开启后直接关闭未消费场景）；
+ * 请求失败、data 为空或字段缺失仍返回待对账。
+ */
 export async function queryQzxySettlement(snCode: string, orderNo: string): Promise<SettlementOutcome> {
   let lastMessage = ''
+  let lastZeroSettled = false
   for (let i = 0; i < 3; i++) {
     if (i > 0) await delay(1000)
     try {
@@ -399,14 +405,20 @@ export async function queryQzxySettlement(snCode: string, orderNo: string): Prom
         if (li !== null && li > 0) {
           return { kind: 'settled', li, yuan: li / 1000 }
         }
-        lastMessage = '金额尚未生成'
+        lastZeroSettled = li === 0
+        lastMessage = li === 0 ? '未产生消费' : '金额尚未生成'
       } else {
+        lastZeroSettled = false
         lastMessage = qzxyMessage(env, '金额尚未生成')
       }
     } catch (e) {
       if (e instanceof QzxyAuthError) throw e
+      lastZeroSettled = false
       lastMessage = errText(e, '金额查询失败')
     }
+  }
+  if (lastZeroSettled) {
+    return { kind: 'settled', li: 0, yuan: 0 }
   }
   return { kind: 'pending', message: lastMessage || '金额尚未确认' }
 }

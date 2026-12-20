@@ -141,7 +141,7 @@ npx tsc --noEmit      # TypeScript 类型检查
   4. 活跃订单（`snCode, orderNo, startedAt, autoDisconSeconds`）持久化到本机；App 重开后恢复计时。
 - **巡检**：洗澡页可见时每 15 秒 `queryUsing` 一次；订单消失（自动关停或别处关掉）→ 清理本地状态并结算；网络失败一律视为「未知」，**绝不**误判为已结束。H5/小程序离开页面后 JS 定时器会被系统暂停，因此页面提示「保持本页面打开」。
 - **结束洗澡**：先核对原订单状态 → `POST /order/tcpDevice/closeOrder`（`snCode, orderNo`，`success` / `errorCode=307` / 文案含「已在」都进入复核）→ 每 1 秒 `queryUsing` 复核原订单，最多 9 次且在 9 秒预算内。复核确认「设备空闲 / 订单被替换 / 归属他人」才算关闭成功并清理本地状态；超时或网络失败显示「关闭结果未确认」，保留重试入口。
-- **结算**：`POST /order/consumeOrder/result/query`（`snCode, orderNo`）返回的 **`consumeMoney` 单位是厘**（1 元 = 1000 厘），显示时 ÷1000。只有大于 0 才算确认；返回 0、查询失败或未结算时，弹窗显示「金额待确认」，并把订单记入「待对账」，可稍后重新查询（账单列表里同名字段单位是元）。
+- **结算**：`POST /order/consumeOrder/result/query`（`snCode, orderNo`）返回的 **`consumeMoney` 单位是厘**（1 元 = 1000 厘），显示时 ÷1000。轮询 3 次优先等待正数金额；若轮询结束仍明确返回 `0`，按 `¥0.00` 已结算处理（弹窗显示「本次未产生消费」）；查询失败、数据为空或字段缺失时，弹窗显示「金额待确认」并记入「待对账」，可重新查询或手动忽略（账单列表里同名字段单位是元）。
 - **账户信息**：`GET /account/info`（姓名、学号）、`GET /settlement/campus/userInfo`（一卡通真实余额，需要 `telPhone` 参数；未签约时可能没有 amount）、`GET /account/wallet`、`GET /project/info/triple`（学校名）、`GET /order/query/account/bill/list?month=yyyy-MM&billRequestType=2`（账单，单位元）；页面合并展示近 3 个月账单并按消费时间倒序排列，不按月筛选。
 
 ### 洗衣（胖乖生活）

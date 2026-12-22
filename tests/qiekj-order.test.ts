@@ -95,6 +95,18 @@ describe('胖乖下单请求格式（2026-12-16 实测修复）', () => {
   })
 })
 
+describe('胖乖订单详情查询参数', () => {
+  it('只传 orderNo 即可查询，不再把订单号同时当作 orderId', async () => {
+    routes['/order/detail'] = () => ok({ id: 'TEST-ORDER-1', orderNo: 'TEST-ORDER-1', orderStatus: 3 })
+    const env = await qiekjApi.orderDetail('TEST-ORDER-1')
+    expect(env.data.orderStatus).toBe(3)
+    const form = new URLSearchParams(requestMock.mock.calls[0][0].data)
+    expect(form.get('orderNo')).toBe('TEST-ORDER-1')
+    expect(form.has('orderId')).toBe(false)
+    expect(form.get('token')).toBe('tok-test')
+  })
+})
+
 describe('胖乖下单流程：预览 → 设备检查/握手 → 创建订单', () => {
   it('预览响应必须包含所选 goodsId / skuId 与有效 realPrice', async () => {
     routes['/trade/preview/v2'] = () => ok({

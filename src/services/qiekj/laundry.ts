@@ -14,6 +14,7 @@ import { parseAlipayOrderStr } from './alipay'
 import type {
   QkAstrictBalance,
   QkDeviceDetail,
+  QkLiveDevice,
   QkOrder,
   QkPayOption,
   QkRecentDevice,
@@ -74,19 +75,9 @@ export function normalizeSku(row: any): QkSku | null {
   }
 }
 
-/** 解析 "2026-11-17 13:56:08"（也兼容 ISO 串） */
-export function parseQkTime(text: string): number | null {
-  const m = (text ?? '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/)
-  if (m) {
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] ?? 0))
-    const t = d.getTime()
-    return Number.isFinite(t) ? t : null
-  }
-  const t = Date.parse(text)
-  return Number.isFinite(t) ? t : null
-}
-
 export function normalizeOrder(row: any): QkOrder {
+  const tradeItem = Array.isArray(row?.tradeOrderItem) ? row.tradeOrderItem[0] : null
+  const lineItem = Array.isArray(row?.lineItems) ? row.lineItems[0] : null
   return {
     id: str(row?.id),
     orderNo: str(row?.orderNo),
@@ -97,7 +88,10 @@ export function normalizeOrder(row: any): QkOrder {
     machineName: str(row?.machineName),
     shopName: str(row?.shopName),
     functionName: str(row?.machineFunctionName ?? row?.functionName),
-    minutes: toNumber(row?.markMinutes) ?? 0
+    minutes: toNumber(row?.markMinutes) ?? 0,
+    goodsId: str(row?.goodsId) || str(tradeItem?.goodsId) || str(lineItem?.goodsId),
+    payTime: str(row?.payTime),
+    finishTime: str(row?.finishTime)
   }
 }
 
@@ -118,19 +112,7 @@ export function orderTitle(order: QkOrder): string {
   return order.machineName || order.functionName || '洗衣机订单'
 }
 
-/** 预计结束时间 = 下单时间 + 套餐时长（分钟） */
-export function orderEndAt(order: QkOrder): number | null {
-  const start = parseQkTime(order.createTime)
-  if (start === null || order.minutes <= 0) return null
-  return start + order.minutes * 60 * 1000
-}
-
-/** 只有「已支付」(2) 且未到预计结束时间才算正在洗 */
-export function isOrderRunning(order: QkOrder, now = Date.now()): boolean {
-  if (order.status !== 2) return false
-  const end = orderEndAt(order)
-  return end !== null && end > now
-}
+export { parseQkTime } from '../shared/time'
 
 // ---------------------------------------------------------------------------
 // 扫码 / 设备 / 套餐
@@ -361,7 +343,7 @@ export interface QkPayCheckResult {
  */
 export async function checkQiekjPayment(orderId: string, payType: number): Promise<QkPayCheckResult> {
   let status: number | null = null
-  const detailEnv = await qiekjApi.orderDetail(orderId, orderId)
+  const detailEnv = await qiekjApi.orderDetail(orderId)
   if (qiekjIsOk(detailEnv) && detailEnv.data) {
     status = toNumber(detailEnv.data.orderStatus)
   }
@@ -411,6 +393,23 @@ export async function fetchQiekjRecentDevices(): Promise<QkRecentDevice[]> {
     orgName: str(row?.orgName),
     workStatus: toNumber(row?.workStatus) ?? -1
   })).filter(d => d.goodsId)
+}
+
+/**
+ * 只读查询某台设备此刻的报告值和剩余时间，并把观察绑定到触发查询的订单。
+ * 设备详情不负责证明订单归属；归属始终由 /order/list 的订单决定。
+ */
+export async function fetchQiekjLiveDevice(goodsId: string, forOrderKey: string): Promise<QkLiveDevice> {
+  const env = await qiekjApi.deviceDetail(goodsId)
+  if (!qiekjIsOk(env) || !env.data) throw new Error(qiekjMessage(env, '设备状态查询失败'))
+  const detail = normalizeDeviceDetail(goodsId, env.data)
+  return {
+    goodsId,
+    forOrderKey,
+    remainingMinutes: toNumber(env.data.remainTime) ?? 0,
+    deviceErrorCode: detail.deviceErrorCode,
+    observedAt: Date.now()
+  }
 }
 
 export async function fetchQiekjOrders(): Promise<QkOrder[]> {

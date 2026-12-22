@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { View, Text } from '@tarojs/components'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import ActionSheet from '@taroify/core/action-sheet'
 import Button from '@taroify/core/button'
 import Field from '@taroify/core/field'
@@ -8,6 +8,7 @@ import Input from '@taroify/core/input'
 import Popup from '@taroify/core/popup'
 import { ArrowRight, Qr } from '@taroify/icons'
 import { QrScannerOverlay } from '../../components/QrScannerOverlay'
+import { AccountSkeleton, RowSkeletons, SkeletonPreview, previewSkeleton } from '../../components/ServiceSkeleton'
 import { VirtualList } from '../../components/VirtualList'
 import {
   qiekjStore,
@@ -15,12 +16,14 @@ import {
   qiekjScanToGoodsId,
   qiekjRetryPay,
   qiekjCancelOrder,
-  qiekjCheckAlipayPaid
+  qiekjCheckAlipayPaid,
+  qiekjRefreshWashLive
 } from '../../store/qiekjStore'
-import { isOrderRunning, orderEndAt, orderStatusText, orderTitle } from '../../services/qiekj/laundry'
+import { orderStatusText, orderTitle } from '../../services/qiekj/laundry'
+import { buildWashSessions, isOrderActive, orderSessionKey } from '../../services/qiekj/washSession'
 import { QiekjAuthError } from '../../services/qiekj/client'
 import type { QkOrder } from '../../services/qiekj/types'
-import { formatDuration, formatDateTime } from '../../services/shared/time'
+import { formatDateTime } from '../../services/shared/time'
 import { formatYuan } from '../../services/shared/money'
 import {
   AccountStrip,
@@ -39,15 +42,22 @@ import {
   useFeedback
 } from '../../components/ui'
 
-function orderRowHeight(order: QkOrder, now: number): number {
+function orderRowHeight(order: QkOrder, hasSession: boolean): number {
   const orderId = order.id || order.orderNo || ''
   if (order.status === 0 && orderId) return 232
-  if (isOrderRunning(order, now)) return 176
+  if (hasSession) return 176
   return 136
 }
 
 export default function LaundryPage() {
+  if (previewSkeleton) return <SkeletonPreview laundry />
+  return <LaundryView />
+}
+
+function LaundryView() {
   const state = qiekjStore.useStore()
+  const initialLoad = state.ordersLoading && state.ordersUpdatedAt === null && !state.ordersError
+  const loadingOrders = initialLoad && state.orders.length === 0
   const feedback = useFeedback()
   const [now, setNow] = useState(Date.now())
   const [scanning, setScanning] = useState(false)
@@ -58,6 +68,7 @@ export default function LaundryPage() {
   const [busy, setBusy] = useState(false)
   const [activeAction, setActiveAction] = useState('')
   const [ordersOpen, setOrdersOpen] = useState(false)
+  const [pageVisible, setPageVisible] = useState(false)
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
@@ -65,6 +76,7 @@ export default function LaundryPage() {
   }, [])
 
   useDidShow(() => {
+    setPageVisible(true)
     const st = qiekjStore.getState()
     if (st.token) void refreshQiekjAll()
     const p = st.pendingOrder
@@ -75,10 +87,30 @@ export default function LaundryPage() {
     }
   })
 
-  const runningOrders = useMemo(
-    () => state.orders.filter(o => isOrderRunning(o, now)),
-    [state.orders, now]
+  useDidHide(() => {
+    setPageVisible(false)
+  })
+
+  const hasActiveOrder = useMemo(
+    () => state.orders.some(isOrderActive),
+    [state.orders]
   )
+  const sessions = useMemo(
+    () => buildWashSessions(state.orders, state.liveByOrder, now),
+    [state.orders, state.liveByOrder, now]
+  )
+  const sessionsByOrder = useMemo(
+    () => new Map(sessions.map(session => [orderSessionKey(session.order), session])),
+    [sessions]
+  )
+
+  useEffect(() => {
+    if (!state.token || !pageVisible || !hasActiveOrder) return
+    const timer = setInterval(() => {
+      void qiekjRefreshWashLive()
+    }, 15_000)
+    return () => clearInterval(timer)
+  }, [state.token, pageVisible, hasActiveOrder])
 
   function messageOf(e: unknown) {
     return e instanceof QiekjAuthError ? e.message || '登录已过期，请重新登录' : errorText(e)
@@ -196,9 +228,7 @@ export default function LaundryPage() {
   }
 
   function renderOrderRow(order: QkOrder) {
-    const running = isOrderRunning(order, now)
-    const end = orderEndAt(order)
-    const remain = running && end !== null ? Math.max(0, Math.floor((end - now) / 1000)) : 0
+    const session = sessionsByOrder.get(orderSessionKey(order))
     const orderId = order.id || order.orderNo || ''
     const isPending = order.status === 0
     const payingBusy = activeAction === `pay:${orderId}`
@@ -212,7 +242,7 @@ export default function LaundryPage() {
           <Text className="bill-row__sub">
             {[order.createTime, order.shopName].filter(Boolean).join(' · ')}
           </Text>
-          {running ? <Text className="bill-row__sub">剩余 {formatDuration(remain)}</Text> : null}
+          {session ? <Text className="bill-row__sub">{session.timer} · {session.caption}</Text> : null}
           {isPending && orderId ? (
             <View className="order-actions">
               <Button
@@ -282,12 +312,14 @@ export default function LaundryPage() {
         </Section>
       ) : (
         <>
-          <AccountStrip
-            name="胖乖生活"
-            meta={state.phone || '已登录'}
-            label="账户余额"
-            value={state.balance != null ? formatYuan(state.balance) : '—'}
-          />
+          {initialLoad && state.balance == null ? <AccountSkeleton /> : (
+            <AccountStrip
+              name="胖乖生活"
+              meta={state.phone || '已登录'}
+              label="账户余额"
+              value={state.balance != null ? formatYuan(state.balance) : '—'}
+            />
+          )}
 
           {pending ? (
             <PendingOrderCard
@@ -307,28 +339,53 @@ export default function LaundryPage() {
             />
           ) : null}
 
-          {runningOrders.map(order => {
-            const end = orderEndAt(order) ?? now
-            const remain = Math.max(0, Math.floor((end - now) / 1000))
-            const total = order.minutes * 60 * 1000
-            const start = end - total
-            const pct = total > 0 ? Math.round(((now - start) / total) * 100) : 0
+          {state.ordersError ? (
+            <Section padded>
+              <Text className="bill-row__sub">
+                {state.ordersUpdatedAt
+                  ? `洗衣状态尚未刷新，上次确认于 ${formatDateTime(state.ordersUpdatedAt)}。`
+                  : '暂时无法确认当前洗衣状态。'}
+              </Text>
+              <Button
+                size="small"
+                variant="outlined"
+                loading={state.ordersLoading}
+                onClick={() => { void refreshQiekjAll() }}
+              >
+                重新确认
+              </Button>
+            </Section>
+          ) : null}
+
+          {sessions.map(session => {
+            const order = session.order
+            const estimated = session.estimatedEndAt
+              ? `${session.overdue ? '原预计' : '预计'} ${formatDateTime(session.estimatedEndAt)} 结束`
+              : ''
             return (
               <SessionCard
                 key={order.id || order.orderNo}
-                status="正在洗涤"
+                status={session.status}
                 title={orderTitle(order)}
-                badge="运行中"
-                timer={formatDuration(remain)}
-                caption="预计剩余时间"
-                progress={pct}
+                badge={session.badge}
+                timer={session.timer}
+                caption={session.caption}
+                progress={session.progress}
                 details={[
                   [order.functionName || '标准洗', order.shopName].filter(Boolean).join(' · '),
-                  `预计 ${formatDateTime(end)} 结束`
-                ]}
+                  estimated
+                ].filter(Boolean)}
               />
             )
           })}
+
+          {hasActiveOrder && state.liveDevicesError ? (
+            <Section padded>
+              <Text className="bill-row__sub">
+                设备实时剩余时间暂不可用，当前按套餐时长显示预计时间；订单仍以服务端状态为准。
+              </Text>
+            </Section>
+          ) : null}
 
           <Section>
             <SectionHeading
@@ -340,7 +397,9 @@ export default function LaundryPage() {
                 </Button>
               )}
             />
-            {state.recentDevices.length === 0 ? (
+            {initialLoad && !state.recentDevices.length ? (
+              <RowSkeletons />
+            ) : state.recentDevices.length === 0 ? (
               <EmptyState
                 glyph={<Qr size={34} />}
                 title="还没有使用记录"
@@ -379,11 +438,13 @@ export default function LaundryPage() {
 
           <CollapsibleSection
             title="洗衣订单"
-            meta={`${state.orders.length} 笔`}
+            meta={loadingOrders ? '加载中' : `${state.orders.length} 笔`}
             expanded={ordersOpen}
             onToggle={() => setOrdersOpen(open => !open)}
           >
-            {state.orders.length === 0 ? (
+            {loadingOrders ? (
+              <RowSkeletons bills />
+            ) : state.orders.length === 0 ? (
               <EmptyState
                 glyph="洗"
                 title="暂无洗衣订单"
@@ -393,7 +454,7 @@ export default function LaundryPage() {
               <VirtualList
                 items={state.orders}
                 height={520}
-                itemHeight={order => orderRowHeight(order, now)}
+                itemHeight={order => orderRowHeight(order, sessionsByOrder.has(orderSessionKey(order)))}
                 keyExtractor={(order, idx) => `${order.id || order.orderNo || 'order'}-${idx}`}
                 renderItem={order => renderOrderRow(order)}
               />

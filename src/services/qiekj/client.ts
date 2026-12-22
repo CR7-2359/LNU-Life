@@ -232,9 +232,9 @@ export const qiekjApi = {
     return post<boolean>('/order/pay_status', { orderNo, payType: String(payType) })
   },
 
-  /** 订单详情（回查微信支付结果、判断订单是否已支付/已失效） */
-  orderDetail(orderNo: string, orderId?: string) {
-    return post<any>('/order/detail', orderId ? { orderNo, orderId } : { orderNo })
+  /** 订单详情（已实测仅传 orderNo 即可返回；用于支付结果回查） */
+  orderDetail(orderNo: string) {
+    return post<any>('/order/detail', { orderNo })
   },
 
   /** 设备当前开通的支付渠道（返回 [{ payType, payTypeName, defaultFlag }]） */

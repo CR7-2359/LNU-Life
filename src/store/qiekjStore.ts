@@ -10,6 +10,7 @@ import {
   createLaundryOrder,
   fetchQiekjAlipayOrderStr,
   fetchQiekjAvailablePayTypes,
+  fetchQiekjLiveDevice,
   fetchQiekjOrders,
   fetchQiekjRecentDevices,
   fetchQiekjWallet,
@@ -19,7 +20,8 @@ import {
   scanQiekjCode
 } from '../services/qiekj/laundry'
 import type { QkPayCheckResult } from '../services/qiekj/laundry'
-import type { QkAstrictBalance, QkDeviceDetail, QkOrder, QkPendingOrder, QkRecentDevice, QkSku } from '../services/qiekj/types'
+import { isOrderActive, orderSessionKey } from '../services/qiekj/washSession'
+import type { QkAstrictBalance, QkDeviceDetail, QkLiveDevice, QkOrder, QkPendingOrder, QkRecentDevice, QkSku } from '../services/qiekj/types'
 
 const K_STATE = 'lnu.qiekj.state'
 
@@ -38,6 +40,13 @@ export interface QiekjState {
   astrict: QkAstrictBalance[]
   recentDevices: QkRecentDevice[]
   orders: QkOrder[]
+  /** 最近一次成功取得订单快照的时间；失败时保留旧订单，只标记它们尚未刷新 */
+  ordersUpdatedAt: number | null
+  ordersError: string | null
+  ordersLoading: boolean
+  /** 设备实时观察按订单号绑定，旧订单的观察不能给新订单计时 */
+  liveByOrder: Record<string, QkLiveDevice>
+  liveDevicesError: string | null
   /** 已下单但余额支付未确认的订单 */
   pendingOrder: QkPendingOrder | null
   lastPay: QiekjLastPay | null
@@ -68,6 +77,11 @@ function initialState(): QiekjState {
     astrict: [],
     recentDevices: [],
     orders: [],
+    ordersUpdatedAt: null,
+    ordersError: null,
+    ordersLoading: false,
+    liveByOrder: {},
+    liveDevicesError: null,
     pendingOrder: migratePendingOrder(saved.pendingOrder ?? null),
     lastPay: null
   }
@@ -99,6 +113,11 @@ function expireSession() {
     astrict: [],
     recentDevices: [],
     orders: [],
+    ordersUpdatedAt: null,
+    ordersError: null,
+    ordersLoading: false,
+    liveByOrder: {},
+    liveDevicesError: null,
     pendingOrder: null,
     lastPay: null
   })
@@ -127,6 +146,11 @@ export async function qiekjLogin(phone: string, verify: string): Promise<void> {
     astrict: [],
     recentDevices: [],
     orders: [],
+    ordersUpdatedAt: null,
+    ordersError: null,
+    ordersLoading: false,
+    liveByOrder: {},
+    liveDevicesError: null,
     pendingOrder: null,
     lastPay: null
   })
@@ -148,6 +172,11 @@ export async function qiekjLoginByToken(token: string): Promise<void> {
     astrict: [],
     recentDevices: [],
     orders: [],
+    ordersUpdatedAt: null,
+    ordersError: null,
+    ordersLoading: false,
+    liveByOrder: {},
+    liveDevicesError: null,
     pendingOrder: null,
     lastPay: null
   })
@@ -162,55 +191,187 @@ export function qiekjLogout(): void {
 // 刷新
 // ---------------------------------------------------------------------------
 
+let ordersRequestSeq = 0
+let ordersAppliedSeq = 0
+let liveRequestSeq = 0
+let liveAppliedSeq = 0
+
+function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback
+}
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown }
+
+async function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  try {
+    return { ok: true, value: await promise }
+  } catch (e) {
+    if (e instanceof QiekjAuthError) throw e
+    return { ok: false, error: e }
+  }
+}
+
+function mergePendingOrder(patch: Partial<QiekjState>, orders: QkOrder[]): void {
+  const pending = qiekjStore.getState().pendingOrder
+  if (!pending) return
+  const match = orders.find(o => o.id === pending.orderId || o.orderNo === pending.orderId)
+  if (match && match.status !== 0) patch.pendingOrder = null
+}
+
+/**
+ * 订单是洗衣会话归属的来源；设备详情只为仍在进行中的订单提供实时剩余时间。
+ * 每次结果带着发起请求的订单号，设备查询失败只丢失实时值，不动订单。
+ */
+async function loadQiekjLiveDevices(orders: QkOrder[]): Promise<void> {
+  const targets = orders
+    .filter(isOrderActive)
+    .filter(o => !!o.goodsId)
+    .map(o => ({ key: orderSessionKey(o), goodsId: o.goodsId }))
+  const requestSeq = ++liveRequestSeq
+  if (targets.length === 0) {
+    if (requestSeq >= liveAppliedSeq) {
+      liveAppliedSeq = requestSeq
+      update({ liveByOrder: {}, liveDevicesError: null })
+    }
+    return
+  }
+
+  const results = await Promise.all(targets.map(async target => {
+    try {
+      const live = await fetchQiekjLiveDevice(target.goodsId, target.key)
+      return { target, live, error: null as string | null }
+    } catch (e) {
+      if (e instanceof QiekjAuthError) throw e
+      return { target, live: null, error: errorMessage(e, '设备状态查询失败') }
+    }
+  }))
+  if (requestSeq < liveAppliedSeq) return
+  liveAppliedSeq = requestSeq
+
+  const state = qiekjStore.getState()
+  const active = new Map(
+    state.orders.filter(isOrderActive).map(order => [orderSessionKey(order), order])
+  )
+  const next: Record<string, QkLiveDevice> = {}
+  let firstError: string | null = null
+  for (const result of results) {
+    const current = active.get(result.target.key)
+    if (!current || current.goodsId !== result.target.goodsId) continue
+    if (result.live) next[result.target.key] = result.live
+    else {
+      if (!firstError) firstError = result.error
+      const previous = state.liveByOrder[result.target.key]
+      if (previous && previous.goodsId === result.target.goodsId) next[result.target.key] = previous
+    }
+  }
+  update({ liveByOrder: next, liveDevicesError: firstError })
+}
+
 export async function refreshQiekjAll(): Promise<void> {
   if (!qiekjStore.getState().token) return
+  const ordersRequest = ++ordersRequestSeq
+  update({ ordersLoading: true })
   try {
-    const [devices, orders, wallet] = await Promise.all([
-      fetchQiekjRecentDevices().catch((e: unknown) => {
-        if (e instanceof QiekjAuthError) throw e
-        return qiekjStore.getState().recentDevices
-      }),
-      fetchQiekjOrders().catch((e: unknown) => {
-        if (e instanceof QiekjAuthError) throw e
-        return qiekjStore.getState().orders
-      }),
-      fetchQiekjWallet().catch((e: unknown) => {
-        if (e instanceof QiekjAuthError) throw e
-        return null
-      })
+    const [devicesResult, ordersResult, walletResult] = await Promise.all([
+      settle(fetchQiekjRecentDevices()),
+      settle(fetchQiekjOrders()),
+      settle(fetchQiekjWallet())
     ])
-    const patch: Partial<QiekjState> = { recentDevices: devices, orders }
-    if (wallet) {
+    const patch: Partial<QiekjState> = {}
+    if (devicesResult.ok) patch.recentDevices = devicesResult.value
+    if (walletResult.ok) {
+      const wallet = walletResult.value
       patch.balance = wallet.balance ?? qiekjStore.getState().balance
       patch.hasVip = wallet.hasVip
       patch.astrict = wallet.astrict
       if (wallet.phone && !qiekjStore.getState().phone) patch.phone = wallet.phone
     }
-    // 待支付订单若在服务端状态已变化，清掉本地挂单
-    const pending = qiekjStore.getState().pendingOrder
-    if (pending) {
-      const match = orders.find(o => o.id === pending.orderId || o.orderNo === pending.orderId)
-      if (match && match.status !== 0) patch.pendingOrder = null
+
+    let acceptedOrders: QkOrder[] | null = null
+    if (ordersRequest >= ordersAppliedSeq) {
+      ordersAppliedSeq = ordersRequest
+      if (ordersResult.ok) {
+        patch.orders = ordersResult.value
+        patch.ordersUpdatedAt = Date.now()
+        patch.ordersError = null
+        mergePendingOrder(patch, ordersResult.value)
+        acceptedOrders = ordersResult.value
+      } else {
+        patch.ordersError = errorMessage(ordersResult.error, '订单查询失败')
+      }
     }
+    if (ordersRequest === ordersRequestSeq) patch.ordersLoading = false
     update(patch)
+    if (acceptedOrders) await loadQiekjLiveDevices(acceptedOrders)
   } catch (e) {
-    if (e instanceof QiekjAuthError) expireSession()
+    if (e instanceof QiekjAuthError) {
+      expireSession()
+      return
+    }
+    if (ordersRequest === ordersRequestSeq) {
+      update({ ordersLoading: false, ordersError: errorMessage(e, '订单查询失败') })
+    }
   }
 }
 
 export async function qiekjRefreshOrders(): Promise<QkOrder[]> {
+  const ordersRequest = ++ordersRequestSeq
+  update({ ordersLoading: true })
   try {
     const orders = await fetchQiekjOrders()
-    const patch: Partial<QiekjState> = { orders }
-    const pending = qiekjStore.getState().pendingOrder
-    if (pending) {
-      const match = orders.find(o => o.id === pending.orderId || o.orderNo === pending.orderId)
-      if (match && match.status !== 0) patch.pendingOrder = null
+    const patch: Partial<QiekjState> = {}
+    let accepted = false
+    if (ordersRequest >= ordersAppliedSeq) {
+      ordersAppliedSeq = ordersRequest
+      patch.orders = orders
+      patch.ordersUpdatedAt = Date.now()
+      patch.ordersError = null
+      mergePendingOrder(patch, orders)
+      accepted = true
     }
+    if (ordersRequest === ordersRequestSeq) patch.ordersLoading = false
     update(patch)
+    if (accepted) await loadQiekjLiveDevices(orders)
     return orders
   } catch (e) {
+    if (!(e instanceof QiekjAuthError) && ordersRequest >= ordersAppliedSeq) {
+      ordersAppliedSeq = ordersRequest
+      update({ ordersLoading: false, ordersError: errorMessage(e, '订单查询失败') })
+    }
     rethrowAuth(e)
+  }
+}
+
+/**
+ * 页面可见且存在进行中订单时使用：只查询订单和其设备的实时状态，
+ * 不重复请求余额或其它设备。错误保留最后一次成功快照，交给 UI 标注“尚未刷新”。
+ */
+export async function qiekjRefreshWashLive(): Promise<void> {
+  const state = qiekjStore.getState()
+  if (!state.token || !state.orders.some(isOrderActive)) return
+  const ordersRequest = ++ordersRequestSeq
+  try {
+    const orders = await fetchQiekjOrders()
+    if (ordersRequest < ordersAppliedSeq) return
+    ordersAppliedSeq = ordersRequest
+    const patch: Partial<QiekjState> = {
+      orders,
+      ordersUpdatedAt: Date.now(),
+      ordersError: null,
+      ordersLoading: false
+    }
+    mergePendingOrder(patch, orders)
+    update(patch)
+    await loadQiekjLiveDevices(orders)
+  } catch (e) {
+    if (e instanceof QiekjAuthError) {
+      expireSession()
+      return
+    }
+    if (ordersRequest >= ordersAppliedSeq) {
+      ordersAppliedSeq = ordersRequest
+      update({ ordersLoading: false, ordersError: errorMessage(e, '订单查询失败') })
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import { AccountSkeleton, RowSkeletons } from '../../../components/ServiceSkeleton'
 import { useEffect, useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
@@ -33,7 +34,6 @@ import {
   PageHeading,
   PageNav,
   PageShell,
-  ScreenSkeleton,
   Section,
   SectionHeading,
   SessionCard,
@@ -44,6 +44,7 @@ import {
 export function EquShowerView() {
   const state = equStore.useStore()
   const feedback = useFeedback()
+  const [accountLoading, setAccountLoading] = useState(false)
   const [now, setNow] = useState(Date.now())
   const [busyId, setBusyId] = useState('')
   const [adding, setAdding] = useState(false)
@@ -65,7 +66,8 @@ export function EquShowerView() {
   useDidShow(() => {
     const st = equStore.getState()
     if (st.session) {
-      void refreshEquAccount()
+      setAccountLoading(true)
+      void refreshEquAccount().finally(() => setAccountLoading(false))
       void equPollActiveOrders()
       void equEnsureInitialDevices()
     }
@@ -217,12 +219,14 @@ export function EquShowerView() {
         </Section>
       ) : (
         <>
-          <AccountStrip
-            name={state.account?.name || state.session.name || 'e趣联'}
-            meta={state.account?.telephone || state.session.telephone || 'e趣联账号'}
-            label="账户余额"
-            value={state.account?.balance != null ? formatYuan(state.account.balance) : '—'}
-          />
+          {accountLoading && !state.account ? <AccountSkeleton /> : (
+            <AccountStrip
+              name={state.account?.name || state.session.name || 'e趣联'}
+              meta={state.account?.telephone || state.session.telephone || 'e趣联账号'}
+              label="账户余额"
+              value={state.account?.balance != null ? formatYuan(state.account.balance) : '—'}
+            />
+          )}
 
           {state.activeOrders.map(order => {
             const elapsed = Math.max(0, Math.floor((now - order.startedAt) / 1000))
@@ -261,11 +265,7 @@ export function EquShowerView() {
             />
             {state.devices.length === 0 ? (
               state.deviceSyncing ? (
-                <EmptyState
-                  glyph={<Plus size={34} />}
-                  title="正在获取常用热水器"
-                  description="正在读取账号里最近使用的设备"
-                />
+                <RowSkeletons />
               ) : (
                 <EmptyState
                   glyph={<Plus size={34} />}
@@ -347,9 +347,7 @@ export function EquShowerView() {
               </View>
             ) : null}
             {ordersLoading && state.orders.length === 0 ? (
-              <View className="bill-state">
-                <ScreenSkeleton rows={3} plain />
-              </View>
+              <RowSkeletons bills />
             ) : state.orders.length === 0 ? (
               ordersError ? null : <EmptyState glyph="账" title="暂无消费记录" />
             ) : (

@@ -1500,3 +1500,51 @@
 .taroify-popup--center {
   background-color: var(--color-surface);
 }
+
+.service-skeleton .device-glyph,
+.service-skeleton .placeholder-line {
+  background: var(--color-fill-strong);
+  animation: service-pulse 1.5s ease-in-out infinite;
+}
+
+.placeholder-line {
+  width: 52%;
+  height: 28px;
+  border-radius: 10px;
+}
+
+.placeholder-line--sub {
+  margin-top: 14px;
+  width: 76%;
+  height: 21px;
+}
+
+.placeholder-line--label {
+  margin-left: auto;
+  width: 88px;
+  height: 21px;
+}
+
+.placeholder-line--amount {
+  width: 116px;
+  margin-top: 12px;
+  height: 32px;
+}
+
+.placeholder-line--action {
+  width: 94px;
+  height: 48px;
+  border-radius: 24px;
+}
+
+@keyframes service-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .service-skeleton .device-glyph,
+  .service-skeleton .placeholder-line {
+    animation: none;
+  }
+}

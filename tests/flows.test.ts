@@ -19,15 +19,14 @@ import {
 } from '../src/services/qzxy/shower'
 import { qzxyApi } from '../src/services/qzxy/client'
 import {
-  isOrderRunning,
   normalizeDeviceDetail,
   normalizeOrder,
   normalizeSku,
-  orderEndAt,
   orderStatusText,
   orderTitle,
   parseQkTime
 } from '../src/services/qiekj/laundry'
+import { estimatedOrderEndAt, isOrderActive } from '../src/services/qiekj/washSession'
 import { qiekjSign, QK_APP_SECRET, QK_VERSION } from '../src/services/qiekj/client'
 import { sha256 } from '../src/services/shared/crypto'
 import type { QzxyEnvelope, QzxyOrderStatus } from '../src/services/qzxy/types'
@@ -156,14 +155,15 @@ describe('胖乖生活洗衣数据处理', () => {
     const order = normalizeOrder({
       id: '100', orderNo: 'N1', orderStatus: 2, createTime: '2026-11-17 13:56:08',
       payPrice: '0.50', markPrice: '1.00', machineName: '3号楼洗衣机', shopName: '洗衣房',
-      machineFunctionName: '标准洗', markMinutes: 30
+      machineFunctionName: '标准洗', markMinutes: 30,
+      tradeOrderItem: [{ goodsId: 12345 }]
     })
     const start = new Date(2026, 10, 17, 13, 56, 8).getTime()
     expect(order.minutes).toBe(30)
-    expect(orderEndAt(order)).toBe(start + 30 * 60 * 1000)
-    expect(isOrderRunning(order, start + 1000)).toBe(true)
-    expect(isOrderRunning(order, start + 31 * 60 * 1000)).toBe(false)
-    expect(isOrderRunning({ ...order, status: 3 }, start + 1000)).toBe(false)
+    expect(order.goodsId).toBe('12345')
+    expect(estimatedOrderEndAt(order)).toBe(start + 30 * 60 * 1000)
+    expect(isOrderActive(order)).toBe(true)
+    expect(isOrderActive({ ...order, status: 3 })).toBe(false)
     expect(orderTitle(order)).toBe('3号楼洗衣机')
     expect(orderStatusText(0)).toBe('待支付')
     expect(orderStatusText(2)).toBe('已支付')

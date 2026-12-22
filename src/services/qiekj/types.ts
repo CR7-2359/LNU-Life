@@ -75,6 +75,20 @@ export interface QkOrder {
   shopName: string
   functionName: string
   minutes: number
+  /** /order/list 的 lineItems / tradeOrderItem 内嵌的设备 ID，用于关联设备实时状态 */
+  goodsId: string
+  /** 以下时间目前只在 /order/detail（或部分服务端版本）出现，存在时才保留 */
+  payTime: string
+  finishTime: string
+}
+
+/** 与某笔订单关联的一次设备详情观察（运行时字段，remainTime 的原始单位见接口报告） */
+export interface QkLiveDevice {
+  goodsId: string
+  forOrderKey: string
+  remainingMinutes: number
+  deviceErrorCode: string
+  observedAt: number
 }
 
 export interface QkScanData {

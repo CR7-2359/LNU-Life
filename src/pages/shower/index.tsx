@@ -8,6 +8,7 @@ import Input from '@taroify/core/input'
 import Popup from '@taroify/core/popup'
 import { MoreOutlined, Plus, Qr } from '@taroify/icons'
 import { QrScannerOverlay } from '../../components/QrScannerOverlay'
+import { AccountSkeleton, RowSkeletons, SkeletonPreview, previewSkeleton } from '../../components/ServiceSkeleton'
 import { VirtualList } from '../../components/VirtualList'
 import { settingsStore } from '../../store/settingsStore'
 import { EquShowerView } from './components/EquShowerView'
@@ -41,7 +42,6 @@ import {
   PageHeading,
   PageNav,
   PageShell,
-  ScreenSkeleton,
   Section,
   SectionHeading,
   SessionCard,
@@ -52,6 +52,7 @@ import {
 
 export default function ShowerPage() {
   const { showerProvider } = settingsStore.useStore()
+  if (previewSkeleton) return <SkeletonPreview />
   if (showerProvider === 'equ') return <EquShowerView />
   return <QzxyShowerView />
 }
@@ -59,6 +60,7 @@ export default function ShowerPage() {
 function QzxyShowerView() {
   const state = qzxyStore.useStore()
   const feedback = useFeedback()
+  const [accountLoading, setAccountLoading] = useState(false)
   const [now, setNow] = useState(Date.now())
   const [busySn, setBusySn] = useState('')
   const [adding, setAdding] = useState(false)
@@ -89,7 +91,8 @@ function QzxyShowerView() {
   useDidShow(() => {
     const st = qzxyStore.getState()
     if (st.session) {
-      void refreshQzxyAccount()
+      setAccountLoading(true)
+      void refreshQzxyAccount().finally(() => setAccountLoading(false))
       void qzxyPollActiveOrders()
       void qzxyEnsureInitialDevices()
     }
@@ -295,12 +298,14 @@ function QzxyShowerView() {
         </Section>
       ) : (
         <>
-          <AccountStrip
-            name={state.account?.name || state.session.name || '趣智校园'}
-            meta={state.account?.studentId ? `学号 ${state.account.studentId}` : state.session.telephone}
-            label="钱包余额"
-            value={state.account?.walletMoney != null ? formatYuan(state.account.walletMoney) : '—'}
-          />
+          {accountLoading && !state.account ? <AccountSkeleton /> : (
+            <AccountStrip
+              name={state.account?.name || state.session.name || '趣智校园'}
+              meta={state.account?.studentId ? `学号 ${state.account.studentId}` : state.session.telephone}
+              label="钱包余额"
+              value={state.account?.walletMoney != null ? formatYuan(state.account.walletMoney) : '—'}
+            />
+          )}
 
           {state.activeOrders.map(order => {
             const elapsed = Math.max(0, Math.floor((now - order.startedAt) / 1000))
@@ -377,11 +382,7 @@ function QzxyShowerView() {
             />
             {state.devices.length === 0 ? (
               state.deviceSyncing ? (
-                <EmptyState
-                  glyph={<Plus size={34} />}
-                  title="正在获取常用热水器"
-                  description="正在读取账号里最近使用的设备"
-                />
+                <RowSkeletons />
               ) : (
                 <EmptyState
                   glyph={<Plus size={34} />}
@@ -459,9 +460,7 @@ function QzxyShowerView() {
               </View>
             ) : null}
             {billsLoading && bills.length === 0 ? (
-              <View className="bill-state">
-                <ScreenSkeleton rows={3} plain />
-              </View>
+              <RowSkeletons bills />
             ) : bills.length === 0 ? (
               billsError ? null : <EmptyState glyph="账" title="暂无洗澡账单" />
             ) : (

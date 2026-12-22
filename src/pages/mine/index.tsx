@@ -118,8 +118,9 @@ export default function MinePage() {
     ? (window as unknown as { LnuLifeAndroid?: { checkUpdate?: () => void; getVersionName?: () => string } }).LnuLifeAndroid
     : undefined
   const androidVersionName = androidBridge?.getVersionName?.() || ''
-  const loggedAccounts = (qz.session ? 1 : 0) + (qk.token ? 1 : 0) + (eq.session ? 1 : 0)
-  const accountSummary = loggedAccounts === 0 ? '未登录' : `${loggedAccounts}/3 已登录`
+  const showerSession = settings.showerProvider === 'equ' ? eq.session : qz.session
+  const loggedAccounts = (showerSession ? 1 : 0) + (qk.token ? 1 : 0)
+  const accountSummary = loggedAccounts === 0 ? '未登录' : `${loggedAccounts}/2 已登录`
 
   function onOpenAccounts() {
     setAccountTokenPlatform(null)

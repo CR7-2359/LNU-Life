@@ -115,51 +115,93 @@ export function AccountSheet({
             </View>
           </View>
 
-          <View className="account-manage-card">
-            <View className="account-manage-card__head">
-              <View className="account-manage-card__glyph"><Text>水</Text></View>
-              <View className="account-manage-card__heading">
-                <Text className="account-manage-card__name">趣智校园</Text>
-                <Text className="account-manage-card__service">宿舍热水器 · 洗澡</Text>
+          {showerProvider === 'qzxy' ? (
+            <View className="account-manage-card">
+              <View className="account-manage-card__head">
+                <View className="account-manage-card__glyph"><Text>水</Text></View>
+                <View className="account-manage-card__heading">
+                  <Text className="account-manage-card__name">趣智校园</Text>
+                  <Text className="account-manage-card__service">宿舍热水器 · 洗澡</Text>
+                </View>
+                <StatusTag tone={qz.session ? 'success' : 'default'}>{qz.session ? '已登录' : '未登录'}</StatusTag>
               </View>
-              <StatusTag tone={qz.session ? 'success' : 'default'}>{qz.session ? '已登录' : '未登录'}</StatusTag>
-            </View>
-            <View className="account-manage-card__body">
-              {qz.session ? (
-                <>
-                  <View className="account-card__identity">
-                    <Text className="account-card__name">{qz.account?.name || qz.session.name || '已登录'}</Text>
-                    <Text className="account-card__brief">
-                      {qz.account?.studentId ? `学号 ${qz.account.studentId}` : (qz.session.telephone || '已登录')}
-                    </Text>
-                  </View>
-                  <View className="account-balance-grid">
-                    <View className="account-balance-tile">
-                      <Text className="account-balance-tile__label">一卡通余额</Text>
-                      <Text className="account-balance-tile__value numeric">
-                        {qz.account?.campusBalance != null ? formatYuan(qz.account.campusBalance) : '—'}
+              <View className="account-manage-card__body">
+                {qz.session ? (
+                  <>
+                    <View className="account-card__identity">
+                      <Text className="account-card__name">{qz.account?.name || qz.session.name || '已登录'}</Text>
+                      <Text className="account-card__brief">
+                        {qz.account?.studentId ? `学号 ${qz.account.studentId}` : (qz.session.telephone || '已登录')}
                       </Text>
                     </View>
-                    <View className="account-balance-tile">
-                      <Text className="account-balance-tile__label">趣智钱包</Text>
-                      <Text className="account-balance-tile__value numeric">
-                        {qz.account?.walletMoney != null ? formatYuan(qz.account.walletMoney) : '—'}
+                    <View className="account-balance-grid">
+                      <View className="account-balance-tile">
+                        <Text className="account-balance-tile__label">一卡通余额</Text>
+                        <Text className="account-balance-tile__value numeric">
+                          {qz.account?.campusBalance != null ? formatYuan(qz.account.campusBalance) : '—'}
+                        </Text>
+                      </View>
+                      <View className="account-balance-tile">
+                        <Text className="account-balance-tile__label">趣智钱包</Text>
+                        <Text className="account-balance-tile__value numeric">
+                          {qz.account?.walletMoney != null ? formatYuan(qz.account.walletMoney) : '—'}
+                        </Text>
+                      </View>
+                    </View>
+                    <View className="account-card__actions">
+                      <Button block variant="outlined" size="small" onClick={() => onShowToken('qzxy')}>查看 Token</Button>
+                      <Button block variant="outlined" color="danger" size="small" onClick={() => onLogout('qzxy')}>退出登录</Button>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text className="account-card__empty">登录后控制热水器并查看账单</Text>
+                    <Button block color="primary" size="medium" onClick={() => onLogin('qzxy')}>登录趣智校园</Button>
+                  </>
+                )}
+              </View>
+            </View>
+          ) : (
+            <View className="account-manage-card">
+              <View className="account-manage-card__head">
+                <View className="account-manage-card__glyph"><Text>联</Text></View>
+                <View className="account-manage-card__heading">
+                  <Text className="account-manage-card__name">e趣联</Text>
+                  <Text className="account-manage-card__service">宿舍热水器 · 洗澡（部分楼栋）</Text>
+                </View>
+                <StatusTag tone={eq.session ? 'success' : 'default'}>{eq.session ? '已登录' : '未登录'}</StatusTag>
+              </View>
+              <View className="account-manage-card__body">
+                {eq.session ? (
+                  <>
+                    <View className="account-card__identity">
+                      <Text className="account-card__name">{eq.account?.name || eq.session.name || '已登录'}</Text>
+                      <Text className="account-card__brief">
+                        {eq.account?.telephone || eq.session.telephone || 'e趣联账号'}
                       </Text>
                     </View>
-                  </View>
-                  <View className="account-card__actions">
-                    <Button block variant="outlined" size="small" onClick={() => onShowToken('qzxy')}>查看 Token</Button>
-                    <Button block variant="outlined" color="danger" size="small" onClick={() => onLogout('qzxy')}>退出登录</Button>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Text className="account-card__empty">登录后控制热水器并查看账单</Text>
-                  <Button block color="primary" size="medium" onClick={() => onLogin('qzxy')}>登录趣智校园</Button>
-                </>
-              )}
+                    {eq.account?.balance != null ? (
+                      <View className="account-balance-grid">
+                        <View className="account-balance-tile">
+                          <Text className="account-balance-tile__label">账户余额</Text>
+                          <Text className="account-balance-tile__value numeric">{formatYuan(eq.account.balance)}</Text>
+                        </View>
+                      </View>
+                    ) : null}
+                    <View className="account-card__actions">
+                      <Button block variant="outlined" size="small" onClick={() => onShowToken('equ')}>查看 Token</Button>
+                      <Button block variant="outlined" color="danger" size="small" onClick={() => onLogout('equ')}>退出登录</Button>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text className="account-card__empty">登录后控制热水器并查看消费记录</Text>
+                    <Button block color="primary" size="medium" onClick={() => onLogin('equ')}>登录 e趣联</Button>
+                  </>
+                )}
+              </View>
             </View>
-          </View>
+          )}
 
           <View className="account-manage-card">
             <View className="account-manage-card__head">
@@ -211,46 +253,6 @@ export function AccountSheet({
                 <>
                   <Text className="account-card__empty">登录后扫码、支付并查看洗衣订单</Text>
                   <Button block color="primary" size="medium" onClick={() => onLogin('qiekj')}>登录胖乖生活</Button>
-                </>
-              )}
-            </View>
-          </View>
-
-          <View className="account-manage-card">
-            <View className="account-manage-card__head">
-              <View className="account-manage-card__glyph"><Text>联</Text></View>
-              <View className="account-manage-card__heading">
-                <Text className="account-manage-card__name">e趣联</Text>
-                <Text className="account-manage-card__service">宿舍热水器 · 洗澡（部分楼栋）</Text>
-              </View>
-              <StatusTag tone={eq.session ? 'success' : 'default'}>{eq.session ? '已登录' : '未登录'}</StatusTag>
-            </View>
-            <View className="account-manage-card__body">
-              {eq.session ? (
-                <>
-                  <View className="account-card__identity">
-                    <Text className="account-card__name">{eq.account?.name || eq.session.name || '已登录'}</Text>
-                    <Text className="account-card__brief">
-                      {eq.account?.telephone || eq.session.telephone || 'e趣联账号'}
-                    </Text>
-                  </View>
-                  {eq.account?.balance != null ? (
-                    <View className="account-balance-grid">
-                      <View className="account-balance-tile">
-                        <Text className="account-balance-tile__label">账户余额</Text>
-                        <Text className="account-balance-tile__value numeric">{formatYuan(eq.account.balance)}</Text>
-                      </View>
-                    </View>
-                  ) : null}
-                  <View className="account-card__actions">
-                    <Button block variant="outlined" size="small" onClick={() => onShowToken('equ')}>查看 Token</Button>
-                    <Button block variant="outlined" color="danger" size="small" onClick={() => onLogout('equ')}>退出登录</Button>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Text className="account-card__empty">登录后可切换至 e趣联控制宿舍热水器</Text>
-                  <Button block color="primary" size="medium" onClick={() => onLogin('equ')}>登录 e趣联</Button>
                 </>
               )}
             </View>

@@ -11,7 +11,6 @@ permissions:
   contents: read
 
 env:
-  PHOENIX_HOST: 161.153.88.23
   SMOKE_BASE_URL: https://lnu-life.ddll.online
 
 jobs:
@@ -51,6 +50,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      PHOENIX_HOST: ${{ secrets.PHOENIX_HOST }}
     concurrency:
       group: lnu-life-production
       cancel-in-progress: false
@@ -65,6 +66,7 @@ jobs:
           SSH_KEY: ${{ secrets.PHOENIX_SSH_PRIVATE_KEY }}
           KNOWN_HOSTS: ${{ secrets.PHOENIX_KNOWN_HOSTS }}
         run: |
+          test -n "$PHOENIX_HOST" || { echo '缺少 PHOENIX_HOST' >&2; exit 1; }
           test -n "$SSH_KEY" && test -n "$KNOWN_HOSTS" || { echo '缺少凤凰城 SSH 凭据 (PHOENIX_SSH_PRIVATE_KEY / PHOENIX_KNOWN_HOSTS)' >&2; exit 1; }
           umask 077
           dir=$(mktemp -d)
@@ -88,7 +90,7 @@ jobs:
             import assert from "node:assert/strict";
             const host = new URL(process.env.SMOKE_BASE_URL).hostname;
             const ips = await lookup(host, { all: true });
-            assert(ips.length && ips.every(({ address }) => address === process.env.PHOENIX_HOST), JSON.stringify(ips));
+            assert(ips.length && ips.every(({ address }) => address === process.env.PHOENIX_HOST), "DNS 与部署主机不匹配");
           '
           curl -fsSIL --max-time 15 "$SMOKE_BASE_URL/" >/dev/null
           curl -fsSIL --max-time 15 "$SMOKE_BASE_URL/alipay-cashier.html" >/dev/null
